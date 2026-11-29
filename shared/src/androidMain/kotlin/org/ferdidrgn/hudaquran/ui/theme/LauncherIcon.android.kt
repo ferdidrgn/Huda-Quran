@@ -5,11 +5,13 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import org.ferdidrgn.hudaquran.data.local.AppContextHolder
+import org.ferdidrgn.hudaquran.data.local.LauncherIconChoice
 import org.ferdidrgn.hudaquran.data.local.ThemeMode
 
 private const val ALIAS_LIGHT = "org.ferdidrgn.hudaquran.LauncherLight"
 private const val ALIAS_DARK = "org.ferdidrgn.hudaquran.LauncherDark"
 private const val ALIAS_SAKURA = "org.ferdidrgn.hudaquran.LauncherSakura"
+private const val ALIAS_GREEN = "org.ferdidrgn.hudaquran.LauncherGreen"
 private const val STORE = "huda_launcher_icon"
 private const val KEY_LAST_SYNCED = "last_synced"
 private const val KEY_PENDING = "pending"
@@ -18,6 +20,7 @@ private enum class ResolvedIcon(val alias: String, val manifestEnabled: Boolean)
     LIGHT(ALIAS_LIGHT, manifestEnabled = false),
     DARK(ALIAS_DARK, manifestEnabled = false),
     SAKURA(ALIAS_SAKURA, manifestEnabled = true),
+    GREEN(ALIAS_GREEN, manifestEnabled = false),
 }
 
 /**
@@ -29,9 +32,15 @@ private enum class ResolvedIcon(val alias: String, val manifestEnabled: Boolean)
  * Call [applyPendingLauncherIcon] once from [android.app.Application.onCreate] on the next cold
  * start after the process has fully died; that is the only safe window to flip aliases.
  */
-actual fun syncLauncherIcon(mode: ThemeMode) {
+actual fun syncLauncherIcon(mode: ThemeMode, choice: LauncherIconChoice) {
     val context = AppContextHolder.context
-    val resolved = resolve(context, mode)
+    val resolved = when (choice) {
+        LauncherIconChoice.AUTO -> resolve(context, mode)
+        LauncherIconChoice.SAKURA -> ResolvedIcon.SAKURA
+        LauncherIconChoice.LIGHT -> ResolvedIcon.LIGHT
+        LauncherIconChoice.DARK -> ResolvedIcon.DARK
+        LauncherIconChoice.GREEN -> ResolvedIcon.GREEN
+    }
     val store = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
     if (store.getString(KEY_LAST_SYNCED, null) == resolved.name) {
         store.edit().remove(KEY_PENDING).apply()
@@ -63,6 +72,7 @@ fun applyPendingLauncherIcon(context: Context) {
         setAliasEnabled(pm, appContext, ALIAS_LIGHT, resolved == ResolvedIcon.LIGHT)
         setAliasEnabled(pm, appContext, ALIAS_DARK, resolved == ResolvedIcon.DARK)
         setAliasEnabled(pm, appContext, ALIAS_SAKURA, resolved == ResolvedIcon.SAKURA)
+        setAliasEnabled(pm, appContext, ALIAS_GREEN, resolved == ResolvedIcon.GREEN)
     }
     // commit(): if the OEM still kills during the flip, the marker must already be durable so
     // the next cold start does not re-apply (and re-kill).

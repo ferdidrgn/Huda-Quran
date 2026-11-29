@@ -1,6 +1,8 @@
 package org.ferdidrgn.hudaquran.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -78,6 +81,7 @@ import org.ferdidrgn.hudaquran.billing.BillingManager
 import org.ferdidrgn.hudaquran.billing.BillingProduct
 import org.ferdidrgn.hudaquran.billing.PurchaseOutcome
 import org.ferdidrgn.hudaquran.data.local.AppLanguage
+import org.ferdidrgn.hudaquran.data.local.LauncherIconChoice
 import org.ferdidrgn.hudaquran.data.local.PrayerNotificationSound
 import org.ferdidrgn.hudaquran.data.local.SurahNameSource
 import org.ferdidrgn.hudaquran.data.local.TextSizeOption
@@ -98,6 +102,12 @@ import org.ferdidrgn.hudaquran.ui.components.SiteFooter
 import org.ferdidrgn.hudaquran.ui.components.screenBackground
 import org.ferdidrgn.hudaquran.ui.localization.LocalStrings
 import org.ferdidrgn.hudaquran.util.shareText
+import hudaquran.shared.generated.resources.Res
+import hudaquran.shared.generated.resources.logo_dark
+import hudaquran.shared.generated.resources.logo_green
+import hudaquran.shared.generated.resources.logo_light
+import hudaquran.shared.generated.resources.logo_sakura
+import org.jetbrains.compose.resources.painterResource
 
 @Composable
 fun SettingsScreen(
@@ -118,6 +128,7 @@ fun SettingsScreen(
     val repository = AppContainer.repository
     val prayerRepository = AppContainer.prayerRepository
     val selectedTheme by preferences.themeMode.collectAsState()
+    val selectedLauncherIcon by preferences.launcherIconChoice.collectAsState()
     val selectedTextSize by preferences.textSize.collectAsState()
     val elderlyProfile by preferences.elderlyProfile.collectAsState()
     val highContrast by preferences.highContrast.collectAsState()
@@ -219,6 +230,15 @@ fun SettingsScreen(
         SectionTitle(strings.appearance)
         GlassSurface(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             ThemeSegmentedControl(selected = selectedTheme, onSelect = { preferences.setThemeMode(it) })
+        }
+
+        SectionTitle(strings.launcherIconTitle)
+        GlassSurface(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            LauncherIconPicker(
+                selected = selectedLauncherIcon,
+                theme = selectedTheme,
+                onSelect = preferences::setLauncherIconChoice,
+            )
         }
 
         SectionTitle(strings.elderlyProfileTitle)
@@ -670,6 +690,64 @@ private fun ThemeSegmentedControl(selected: ThemeMode, onSelect: (ThemeMode) -> 
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LauncherIconPicker(
+    selected: LauncherIconChoice,
+    theme: ThemeMode,
+    onSelect: (LauncherIconChoice) -> Unit,
+) {
+    val strings = LocalStrings.current
+    val autoIcon = when (theme) {
+        ThemeMode.SAKURA -> Res.drawable.logo_sakura
+        ThemeMode.DARK -> Res.drawable.logo_dark
+        ThemeMode.LIGHT, ThemeMode.SYSTEM -> Res.drawable.logo_light
+    }
+    val options = listOf(
+        Triple(LauncherIconChoice.AUTO, strings.launcherIconAuto, autoIcon),
+        Triple(LauncherIconChoice.SAKURA, strings.themeSakura, Res.drawable.logo_sakura),
+        Triple(LauncherIconChoice.LIGHT, strings.themeLight, Res.drawable.logo_light),
+        Triple(LauncherIconChoice.DARK, strings.themeDark, Res.drawable.logo_dark),
+        Triple(LauncherIconChoice.GREEN, strings.themeGreen, Res.drawable.logo_green),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        options.forEach { (choice, label, resource) ->
+            val isSelected = selected == choice
+            Column(
+                modifier = Modifier
+                    .width(70.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .selectable(selected = isSelected, onClick = { onSelect(choice) }, role = Role.RadioButton)
+                    .padding(4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Image(
+                    painter = painterResource(resource),
+                    contentDescription = label,
+                    modifier = Modifier
+                        .size(58.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .then(
+                            if (isSelected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
+                            else Modifier,
+                        ),
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                )
             }
         }
     }

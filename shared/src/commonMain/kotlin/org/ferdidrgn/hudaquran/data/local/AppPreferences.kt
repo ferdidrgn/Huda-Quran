@@ -8,6 +8,7 @@ import kotlinx.datetime.Clock
 import org.ferdidrgn.hudaquran.domain.model.QuranEditions
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK, SAKURA }
+enum class LauncherIconChoice { AUTO, SAKURA, LIGHT, DARK, GREEN }
 enum class SurahNameSource { STANDARD, VAKTELYA }
 
 /** A global text-size multiplier for readers who need larger type — elderly users especially. */
@@ -37,6 +38,7 @@ class AppPreferences(private val settings: Settings = createSettings()) {
         private const val KEY_TRANSLATION = "selected_translation"
         private const val KEY_TAFSIR = "selected_tafsir"
         private const val KEY_THEME = "theme_mode"
+        private const val KEY_LAUNCHER_ICON = "launcher_icon_choice"
         private const val KEY_PRAYER_CITY = "prayer_city"
         private const val KEY_PRAYER_COUNTRY = "prayer_country"
         private const val KEY_PRAYER_NOTIFICATIONS = "prayer_notifications_enabled"
@@ -225,6 +227,18 @@ class AppPreferences(private val settings: Settings = createSettings()) {
     fun setThemeMode(value: ThemeMode) {
         settings.putString(KEY_THEME, value.name)
         _themeMode.value = value
+    }
+
+    private fun loadLauncherIconChoice(): LauncherIconChoice =
+        runCatching { LauncherIconChoice.valueOf(settings.getString(KEY_LAUNCHER_ICON, LauncherIconChoice.AUTO.name)) }
+            .getOrDefault(LauncherIconChoice.AUTO)
+
+    private val _launcherIconChoice = MutableStateFlow(loadLauncherIconChoice())
+    val launcherIconChoice: StateFlow<LauncherIconChoice> = _launcherIconChoice.asStateFlow()
+
+    fun setLauncherIconChoice(value: LauncherIconChoice) {
+        settings.putString(KEY_LAUNCHER_ICON, value.name)
+        _launcherIconChoice.value = value
     }
 
     private fun loadTextSize(): TextSizeOption =

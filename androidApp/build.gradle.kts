@@ -63,7 +63,7 @@ android {
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = phoneCiVersionCode
-        versionName = "1.21.5"
+        versionName = "1.21.6"
         // Public RevenueCat SDK key (goog_…), from the REVENUECAT_GOOGLE_KEY environment variable
         // (a CI secret) or `revenuecatGoogleKey` in ~/.gradle/gradle.properties. Blank = purchases off.
         val revenueCatKey = providers.environmentVariable("REVENUECAT_GOOGLE_KEY")

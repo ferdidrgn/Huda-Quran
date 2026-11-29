@@ -157,6 +157,7 @@ private fun isReadingScreen(screen: Screen): Boolean = when (screen) {
 fun App() {
     val preferences = AppContainer.preferences
     val themeMode by preferences.themeMode.collectAsState()
+    val launcherIconChoice by preferences.launcherIconChoice.collectAsState()
     val textSize by preferences.textSize.collectAsState()
     val appLanguage by preferences.appLanguage.collectAsState()
     val navigator = remember { AppNavigator() }
@@ -172,7 +173,7 @@ fun App() {
     LaunchedEffect(Unit) { BillingManager.refresh() }
     LaunchedEffect(Unit) { AppAnalytics.initialize() }
     LaunchedEffect(Unit) { PushNotifications.initialize() }
-    LaunchedEffect(themeMode) { syncLauncherIcon(themeMode) }
+    LaunchedEffect(themeMode, launcherIconChoice) { syncLauncherIcon(themeMode, launcherIconChoice) }
 
     fun maybeShowInterstitial() {
         if (!preferences.isAdFree() && AdGate.recordActionAndCheck()) {

@@ -95,6 +95,9 @@ private enum class StringId {
     themeLight,
     themeDark,
     themeSakura,
+    launcherIconTitle,
+    launcherIconAuto,
+    themeGreen,
     editionSearchPlaceholder,
     selectTranslationTitle,
     selectLocationTitle,
@@ -405,6 +408,9 @@ class Strings internal constructor(private val values: Array<String>) {
     val themeLight: String get() = values[StringId.themeLight.ordinal]
     val themeDark: String get() = values[StringId.themeDark.ordinal]
     val themeSakura: String get() = values[StringId.themeSakura.ordinal]
+    val launcherIconTitle: String get() = values[StringId.launcherIconTitle.ordinal]
+    val launcherIconAuto: String get() = values[StringId.launcherIconAuto.ordinal]
+    val themeGreen: String get() = values[StringId.themeGreen.ordinal]
     val editionSearchPlaceholder: String get() = values[StringId.editionSearchPlaceholder.ordinal]
     val selectTranslationTitle: String get() = values[StringId.selectTranslationTitle.ordinal]
     val selectLocationTitle: String get() = values[StringId.selectLocationTitle.ordinal]
@@ -708,6 +714,9 @@ private class StringsBuilder {
     var themeLight: String? = null
     var themeDark: String? = null
     var themeSakura: String? = null
+    var launcherIconTitle: String? = null
+    var launcherIconAuto: String? = null
+    var themeGreen: String? = null
     var editionSearchPlaceholder: String? = null
     var selectTranslationTitle: String? = null
     var selectLocationTitle: String? = null
@@ -1011,6 +1020,9 @@ private class StringsBuilder {
             themeLight ?: error("Missing localization string: themeLight"),
             themeDark ?: error("Missing localization string: themeDark"),
             themeSakura ?: error("Missing localization string: themeSakura"),
+            launcherIconTitle ?: error("Missing localization string: launcherIconTitle"),
+            launcherIconAuto ?: error("Missing localization string: launcherIconAuto"),
+            themeGreen ?: error("Missing localization string: themeGreen"),
             editionSearchPlaceholder ?: error("Missing localization string: editionSearchPlaceholder"),
             selectTranslationTitle ?: error("Missing localization string: selectTranslationTitle"),
             selectLocationTitle ?: error("Missing localization string: selectLocationTitle"),
@@ -1360,6 +1372,9 @@ private val turkish = strings {
  themeLight = "☀️ Açık"
  themeDark = "🌙 Koyu"
  themeSakura = "🌸 Sakura"
+ launcherIconTitle = "Uygulama simgesi"
+ launcherIconAuto = "🎨 Temaya göre"
+ themeGreen = "🟢 Yeşil"
 
 
     editionSearchPlaceholder = "Ara"
@@ -1850,6 +1865,9 @@ private val english = strings {
  themeLight = "☀️ Light"
  themeDark = "🌙 Dark"
  themeSakura = "🌸 Sakura"
+ launcherIconTitle = "App icon"
+ launcherIconAuto = "🎨 Match theme"
+ themeGreen = "🟢 Green"
 
 
     editionSearchPlaceholder = "Search"
@@ -2340,6 +2358,9 @@ private val arabic = strings {
  themeLight = "☀️ فاتح"
  themeDark = "🌙 داكن"
  themeSakura = "🌸 ساكورا"
+ launcherIconTitle = "أيقونة التطبيق"
+ launcherIconAuto = "🎨 حسب السمة"
+ themeGreen = "🟢 أخضر"
 
 
     editionSearchPlaceholder = "بحث"
@@ -2830,6 +2851,9 @@ private val german = strings {
  themeLight = "☀️ Hell"
  themeDark = "🌙 Dunkel"
  themeSakura = "🌸 Sakura"
+ launcherIconTitle = "App-Symbol"
+ launcherIconAuto = "🎨 Dem Design folgen"
+ themeGreen = "🟢 Grün"
 
 
     editionSearchPlaceholder = "Suchen"
@@ -3320,6 +3344,9 @@ private val french = strings {
  themeLight = "☀️ Clair"
  themeDark = "🌙 Sombre"
  themeSakura = "🌸 Sakura"
+ launcherIconTitle = "Icône de l’application"
+ launcherIconAuto = "🎨 Selon le thème"
+ themeGreen = "🟢 Vert"
 
 
     editionSearchPlaceholder = "Rechercher"
@@ -3810,6 +3837,9 @@ private val uzbek = strings {
  themeLight = "☀️ Yorug'"
  themeDark = "🌙 Tungi"
  themeSakura = "🌸 Sakura"
+ launcherIconTitle = "Ilova belgisi"
+ launcherIconAuto = "🎨 Mavzuga mos"
+ themeGreen = "🟢 Yashil"
 
 
     editionSearchPlaceholder = "Qidirish"
@@ -4300,6 +4330,9 @@ private val kyrgyz = strings {
  themeLight = "☀️ Жарык"
  themeDark = "🌙 Караңгы"
  themeSakura = "🌸 Сакура"
+ launcherIconTitle = "Колдонмонун сүрөтчөсү"
+ launcherIconAuto = "🎨 Темага жараша"
+ themeGreen = "🟢 Жашыл"
 
 
     editionSearchPlaceholder = "Издөө"
@@ -4790,6 +4823,9 @@ private val turkmen = strings {
  themeLight = "☀️ Açyk"
  themeDark = "🌙 Garaňky"
  themeSakura = "🌸 Sakura"
+ launcherIconTitle = "Programma nyşany"
+ launcherIconAuto = "🎨 Tema görä"
+ themeGreen = "🟢 Ýaşyl"
 
 
     editionSearchPlaceholder = "Gözle"

@@ -94,10 +94,10 @@
             android:exported="true" />
 
         <!--
-          Theme-matched launcher icons. Exactly one of these three is enabled at a time —
+          Theme-matched or manually selected launcher icons. Exactly one of these four is enabled at a time —
           LauncherIcon (androidMain) queues a flip when appearance changes and applies it only
           on the next cold start (process fully dead), never while a session is backgrounded.
-          Default is Sakura. All three target MainActivity and carry only MAIN/LAUNCHER, so
+          Default is Sakura. All four target MainActivity and carry only MAIN/LAUNCHER, so
           toggling them never touches the deep-link filters on the activity itself above.
         -->
         <activity-alias
@@ -105,8 +105,8 @@
             android:targetActivity=".MainActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher"
-            android:roundIcon="@mipmap/ic_launcher_round"
+            android:icon="@mipmap/ic_launcher_light"
+            android:roundIcon="@mipmap/ic_launcher_light_round"
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -137,6 +137,21 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher_sakura"
             android:roundIcon="@mipmap/ic_launcher_sakura_round"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherGreen"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_green"
+            android:roundIcon="@mipmap/ic_launcher_green_round"
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

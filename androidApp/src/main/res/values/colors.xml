@@ -4,4 +4,8 @@
     <color name="sakura_ink">#FF1B0C1A</color>
     <color name="sakura_wine">#FF4B2138</color>
     <color name="sakura_blossom">#FFFADCD5</color>
+    <color name="launcher_green_bg">#00322E</color>
+    <color name="launcher_light_bg">#EBF2E4</color>
+    <color name="launcher_dark_bg">#001F1D</color>
+    <color name="launcher_sakura_bg">#491935</color>
 </resources>

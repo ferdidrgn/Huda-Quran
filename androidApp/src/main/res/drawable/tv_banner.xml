@@ -16,6 +16,6 @@
         android:gravity="center">
         <bitmap
             android:gravity="fill"
-            android:src="@mipmap/ic_launcher_sakura" />
+            android:src="@mipmap/ic_launcher_green" />
     </item>
 </layer-list>

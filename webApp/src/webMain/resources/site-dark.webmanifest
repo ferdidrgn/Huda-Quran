@@ -1,0 +1,18 @@
+{
+  "name": "Huda Qur'an",
+  "short_name": "Huda Qur'an",
+  "description": "Kur'an-ı Kerim okuma, dinleme ve öğrenme uygulaması.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1b0c1a",
+  "theme_color": "#1b0c1a",
+  "lang": "tr",
+  "icons": [
+    {
+      "src": "/app-icon-dark.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
