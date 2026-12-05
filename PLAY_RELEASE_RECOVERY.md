@@ -1,10 +1,10 @@
-# Google Play yayın kurtarma — 4 Aralık 2026
+# Google Play yayın kurtarma — 5 Aralık 2026
 
 ## Kanıtlanan durum
 
-1. En son `main` commit'i `98c3730` (29 Kasım). [CI run #109](https://github.com/ferdidrgn/Huda-Quran/actions/runs/46218659335) içinde `test`, `deploy-web` ve `build-ios` başarılı; `deploy-android` başarısız. Android build logu `PrayerWidgetProvider.kt:854` üzerindeki `>>>>>>> Stashed changes` çatışma işaretinde Kotlin sözdizimi hatası veriyor. Bu çalışma dalında işaret kaldırılmış olsa da henüz `main`e ulaşmadığı için yayınlanan kod düzelmedi.
+1. Düzeltmeler `e0333e4` commit'iyle `main` dalına gönderildi. [CI run #110](https://github.com/ferdidrgn/Huda-Quran/actions/runs/47469769053) içinde `test`, `build-ios`, `deploy-web` ve `deploy-android` işleri başarılı. Önceki #109 koşusundaki `PrayerWidgetProvider.kt` çatışma işareti artık derlemeyi durdurmuyor.
 2. Kullanıcının Play reddi Android TV `versionCode 418` için kırık yerleşim ve gezinme bildiriyor. AAOS için `appCategory=audio`, geçerli `CarAppService` kategorisi ve yalnız `com.android.automotive` manifest girdisi isteniyor. Bu, Play tarafından incelenen eski paketle ilgili kanıttır; güncel kaynak manifestin uygunluğu ayrıca paket düzeyinde doğrulanmalı.
-3. Önceki `417–420` kodlu deneme paketlerinden sonra bu daldaki yeni sürüm kodu hesabı `421 + (GITHUB_RUN_NUMBER - 105) * 4` olarak ayarlandı. Run 109 eşleniği telefon/TV/AAOS/Wear için sırasıyla `437–440` üretir. Bu paketler henüz Google Play'e yüklenmedi.
+3. Sürüm kodu hesabı `421 + (GITHUB_RUN_NUMBER - 105) * 4`. Başarılı run #110 telefon/TV/AAOS/Wear için sırasıyla `441–444` imzalı AAB artefaktlarını üretti. Bu paketler henüz Google Play'e yüklenmedi.
 4. Eski CI hem telefon hem AAOS AAB'sini mobil `production` kanalına birlikte yüklüyordu. [Android'in medya uygulaması yönergesi](https://developer.android.com/training/cars/distribute) AAOS için özel kanal gerektirir. [Publishing API kanal adları](https://developers.google.com/android-publisher/tracks) `automotive:production`, `tv:production`, `wear:production` biçimindedir.
 5. Aynı [CI run #109](https://github.com/ferdidrgn/Huda-Quran/actions/runs/46218659335) logu, CI keystore sertifikasıyla **yanlış ayarlanmış** `PLAY_UPLOAD_CERT_SHA1` değişkeninin eşleşmediğini yazıyordu. 5 Aralık'ta Play Console'dan gerçek **yükleme** sertifikası doğrudan kopyalandı; `key_store.jks` ile bire bir eşleşiyor. GitHub Actions değişkeni doğru SHA-1'e güncellendi. Eski workflow'un “yüklemeyi atla” mesajına karşılık gerçek upload adımında `if` kapısı yoktu; bu dalda eklendi.
 
@@ -18,11 +18,11 @@ Kullanıcının belirttiği `C:\Users\ferdi\OneDrive\Belgeler\GitHub\_mykey\key_
 
 ### Bağımsız CI yayın denetimi
 
-[Google Play Developer API kanal kılavuzu](https://developers.google.com/android-publisher/tracks), ayrı form faktörü üretim kanallarını `automotive:production`, `tv:production`, `wear:production` olarak tanımlar. [Yükleme eyleminin girişleri](https://github.com/r0adkll/upload-google-play/blob/master/action.yml) `track`, `releaseFiles` ve `status: completed` değerlerini kabul eder. Dört yükleme adımı hem sertifika eşleşmesine hem de varsayılanı boş olan ayrı `PLAY_*_RELEASE_ENABLED` değişkenlerine bağlıdır; [GitHub değişkenleri](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables) tanımsızsa boş metin döndürür. SHA-1 karşılaştırmasına büyük/küçük harf ve boşluk normalizasyonu eklendi. Derleme/anahtar hatası sonrasında `if: always()` artefakt adımları var olmayan AAB/PEM yüzünden ikinci bir hata üretmesin diye `if-no-files-found: warn` kullanıyor; derlemenin asıl hatası görünür kalır. `git diff --check` temiz. GitHub üzerinde bu dalın workflow çalışması henüz yapılmadı; release AAB yolları ve imzalar yeni CI çalışmasında doğrulanmalı.
+[Google Play Developer API kanal kılavuzu](https://developers.google.com/android-publisher/tracks), ayrı form faktörü üretim kanallarını `automotive:production`, `tv:production`, `wear:production` olarak tanımlar. [Yükleme eyleminin girişleri](https://github.com/r0adkll/upload-google-play/blob/master/action.yml) `track`, `releaseFiles` ve `status: completed` değerlerini kabul eder. Dört yükleme adımı hem sertifika eşleşmesine hem de varsayılanı boş olan ayrı `PLAY_*_RELEASE_ENABLED` değişkenlerine bağlıdır; [GitHub değişkenleri](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables) tanımsızsa boş metin döndürür. SHA-1 karşılaştırmasına büyük/küçük harf ve boşluk normalizasyonu eklendi. Derleme/anahtar hatası sonrasında `if: always()` artefakt adımları var olmayan AAB/PEM yüzünden ikinci bir hata üretmesin diye `if-no-files-found: warn` kullanıyor. Run #110 dört Android AAB artefaktını üretti; otomatik Play yükleme kapıları kapalı kaldı.
 
-## Play Console canlı denetimi (yalnızca okuma, 4 Aralık 2026)
+## Play Console canlı denetimi (4–5 Aralık 2026)
 
-- **Advanced settings → Form factors:** Android TV ve Android Automotive OS etkin; ikisi de şu anda **mobil uygulamayla aynı yayın kanalı/paketler** seçeneğinde. Ayrı TV ve Automotive yayın kanalı seçilmemiş. Dolayısıyla CI'da `tv:production` ve `automotive:production` kullanmadan önce Play Console'da iki form faktörünün ilgili **özel yayın kanalları** seçilmeli ve kaydedilmeli. Kodda kanal adı yazmak tek başına Console dağıtım ayarını değiştirmez.
+- **Advanced settings → Form factors:** Android TV ve Android Automotive OS için **özel yayın kanalı** seçilip 5 Aralık'ta kaydedildi. Console her iki form faktöründe de kurulum durumunu 2/3 gösteriyor ve ilgili test kanalına yeni AAB istiyor. Özel kanalda ilk sürüm bulunana kadar eski mobil kanal paketleri TV/AAOS cihazlarına sunulmaya devam ediyor.
 - **Policy Center / App category not permitted:** Etkilenen paketler `1 (1.0)` **Kapalı test - Alpha**, `1 (1.0)` **Dahili test** ve `417 (1.21.5)` **Üretim** olarak listeleniyor. **Automotive Support** ihlali de üretim `417` paketini içeriyor. Bu, mobil üretim paketinin AAOS olarak da değerlendirildiğini gösteren güçlü kanıttır; her bir kanaldaki eski paket ayrıca dışlanmalı.
 - **Android TV:** Kullanıcının ret ekranı `418` sürüm kodunu ve bozuk yerleşim/gezintiyi gösteriyor. **Yayın özeti** son yayın tarihini 21 Kasım 2026 ve incelemeye henüz gönderilmemiş **8 değişikliği** gösteriyor; aralarında `417` üretim tam dağıtım değişikliği ile TV/Automotive mağaza varlıkları var. Bu değişiklikler yeni uyumlu paket ve cihaz testi olmadan topluca incelemeye gönderilmemeli.
 
@@ -43,14 +43,14 @@ Kullanıcının belirttiği `C:\Users\ferdi\OneDrive\Belgeler\GitHub\_mykey\key_
 
 ## Sıralı yayın kontrolü
 
-1. Bu daldaki widget çatışma işareti düzeltmesini, AAOS manifestini, TV kumanda/yerleşim düzeltmelerini, sürüm kodunu ve CI kanallarını tek bir gözden geçirilmiş commit/PR ile `main`e taşı. CI'nın `test` ve Android release AAB derlemesinin başarılı olduğunu gör.
-2. Play Console'daki **Anahtarı yükleyin** sertifikası ile CI'daki `PLAY_UPLOAD_CERT_SHA1` artık eşleşiyor. Yeni CI koşusunda AAB imzalarını da doğrula; upload anahtarı sıfırlama başvurusu yapma.
-3. Android TV ve Automotive OS form factor release türü/track ayarlarını Play Console **Advanced settings → Form factors** içinde doğrula. [Google'ın kanal rehberi](https://support.google.com/googleplay/android-developer/answer/13295490) TV, Wear ve Automotive kanallarının ayrı yönetimini açıklar.
+1. **Tamamlandı:** Düzeltmeler `e0333e4` ile `main` dalına gönderildi; run #110 tüm işlerde başarılı ve dört Android release AAB artefaktını üretti.
+2. **Tamamlandı:** Play Console'daki **Anahtarı yükleyin** sertifikası, CI'daki `PLAY_UPLOAD_CERT_SHA1` ve dört yerel AAB imzası eşleşiyor. CI #110 imza denetimi başarılı; upload anahtarı sıfırlama başvurusu gerekmez.
+3. **Tamamlandı:** Android TV ve Automotive OS için Play Console **Advanced settings → Form factors** içinde özel yayın kanalları seçildi. [Google'ın kanal rehberi](https://support.google.com/googleplay/android-developer/answer/13295490) TV, Wear ve Automotive kanallarının ayrı yönetimini açıklar.
 4. Önce uyumlu paketleri ilgili **test** kanallarına yükle ve gerçek TV/AAOS emülatörü veya cihazında açılış, odak ve medya akışını kontrol et. Üretim değişkenlerini bu kapıdan önce açma.
 5. Kullanıcının ret bildirimindeki her etkilenen kanalın taslak veya mevcut sürümünü ayrı incele. Eski uygunsuz sürümleri **Not included / Dahil olmayanlar** bölümüne çıkar; gerekli yeni sürümü kaydet, incele ve ilgili kanal için yayımla. Üretim ile açık/kapalı/dahili test kanallarında eski paket kalmamalı. CI yalnızca yeni AAB üretip yeni sürüm gönderebilir; bu Play Console temizliğini kendiliğinden tamamlamaz.
 6. Play Console inceleme sonucu ve Android Vitals verisiyle TV `418` ve eski AAOS paketlerinin artık dağıtılmadığını doğrula. Reddedilen sürümü sırf daha yüksek versionCode ile değiştirmek kalite reddini tek başına çözmez.
 
 ## Sınırlar
 
-- Bu belge Google Play'e dosya yüklemedi, Play Console kanalını değiştirmedi ve onay/rollout yapmadı.
+- Play Console TV ve Automotive kanal ayarları değiştirildi; henüz Google Play'e yeni AAB yüklenmedi, incelemeye gönderilmedi veya rollout yapılmadı.
 - Telefon/TV/AAOS/Wear derlemeleri cihazdaki odak ve ses kalitesini kanıtlamaz. Play'in mevcut reddi ancak yeni paket incelemesiyle kapanır.
