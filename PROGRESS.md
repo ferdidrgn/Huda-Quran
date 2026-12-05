@@ -28,6 +28,231 @@ Durumlar: `TODO` → `IN PROGRESS` → `REVIEW` → `DONE` / `BLOCKED`
 | Tefsir/mealler | REVIEW | Gerçek API dilleri, provider/yazar/lisans metadata’sı ve kaynak ayrıntısı gösteriliyor; ekran doğrulaması bekliyor |
 | İbadet takibi | IN PROGRESS | Bugün alanı ve yaşlı profili eklendi; takip modülleri sırada |
 
+## Play ret kurtarma programı — 4 Aralık 2026
+
+Kullanıcının ilettiği Play ret bildirimi: Android TV sürüm kodu 418 için bozuk düzen/gezinti; Android Automotive için appCategory=audio, geçerli CarAppService kategorisi ve AAOS'a özgü metadata. Kaynak kodun son hâli ile mağazada incelenen 417–420 paketleri ayrı kanıtlardır. [İngilizce gelişmiş prompt ve kıdemli görev sahipliği](HUDA_PLAY_RECOVERY_MASTER_PROMPT_EN.md).
+
+İlk kök nedenler: TV yapılandırması 600 dp altında raporlanınca ortak MainActivity dikey yönü zorluyordu; TV için yön kilidi ve zorunlu Play güncellemesi kaldırıldı. GitHub main üzerindeki 29 Kasım CI #109, PrayerWidgetProvider.kt sözdizimi hatasında Play yüklemesine gelmeden durdu; bu worktree'de işaret temizlenmiş olsa da kod henüz main'e taşınmadı. Play'e yüklenen eski reddedilmiş paketler tüm ilgili kanallarda ayrıca dışlanmalı. [TV kalite kuralları](https://developer.android.com/develop/adaptive-apps/quality-guidelines/tv-app-quality) · [AAOS medya manifesti](https://developer.android.com/training/cars/media/automotive-os)
+
+| Görev | Öncelik | Kıdemli rol | Durum | Kabul çıktısı |
+|---|---|---|---|---|
+| HUDA-600 | P0 | Incident Commander / Principal Release Manager | IN PROGRESS | Own rejection ledger, version 417–420 mapping, release gates, and final evidence bundle. |
+| HUDA-601 | P0 | Android Automotive Policy Architect | REVIEW | Verify appCategory audio, MEDIA CarAppService, AAOS-only metadata in merged manifest. |
+| HUDA-602 | P0 | Automotive Media Runtime Engineer | TODO | Validate MediaBrowser/MediaSession browse, play, resume and parked settings on AAOS emulator. |
+| HUDA-603 | P0 | Android TV Experience Architect | REVIEW | Fix 720p landscape, overscan and startup routing; no phone flow may trap the TV UI. |
+| HUDA-604 | P0 | TV Remote Interaction Engineer | REVIEW | Traverse all primary TV actions with five-way D-pad and Back, restore visible focus. |
+| HUDA-605 | P0 | TV Device QA Lead | IN PROGRESS | Install signed candidate on 720p/1080p AVDs, capture screenshots/logcat, record blockers. |
+| HUDA-606 | P0 | Play Console Track Strategist | REVIEW | Map mobile, TV, AAOS and Wear tracks; identify old bundles that must be excluded. |
+| HUDA-607 | P0 | CI/CD Release Reliability Engineer | REVIEW | Fix main-only delivery, upload-key gate, artifact routing and actionable job failures. |
+| HUDA-608 | P0 | Android Signing and Versioning Lead | REVIEW | Verify upload SHA1, unique monotonically increasing codes and AAB signatures. |
+| HUDA-609 | P1 | App Bundle Reverse Engineering Analyst | REVIEW | Use REA/aapt/bundletool to inspect built and rejected manifests, permissions, categories. |
+| HUDA-610 | P1 | RapidAPI Marketplace Analyst | TODO | Review each of 15 Quran API entries for documented free tier, source, rate and license. |
+| HUDA-611 | P1 | Official Diyanet Data Engineer | TODO | Map AwqatSalah auth/quotas and verify prayer/location content versus licensed access. |
+| HUDA-612 | P1 | Halal Barcode Data Provenance Lead | TODO | Verify certifier, product scope, GTIN matching and expiration before any halal verdict. |
+| HUDA-613 | P1 | Mosque Geodata Engineer | TODO | Validate OSM/official location records, deduplication, distance and closure status. |
+| HUDA-614 | P1 | Firebase Identity Architect | TODO | Compare anonymous, Google and accountless encrypted export for user-owned worship history. |
+| HUDA-615 | P1 | Cloud Cost and Privacy Economist | TODO | Model Firestore reads/writes/storage, backup frequency, retention and subscription break-even. |
+| HUDA-616 | P1 | RevenueCat Subscription Engineer | TODO | Design second entitlement without breaking six-month ad-free plan; test restore/expiry. |
+| HUDA-617 | P1 | Worship History Data Engineer | TODO | Specify local-first prayer/fasting daily records and optional user-scoped sync/conflict rules. |
+| HUDA-618 | P1 | APK/AAB Size and Cache Lead | REVIEW | Measure real release AAB/install split, attribute assets/dependencies, set cache limits and safe cleanup. |
+| HUDA-619 | P0 | Cross-Platform Release QA Director | TODO | Run Android phone/TV/AAOS/Wear/web/iOS gates, identify untested surfaces, approve evidence only. |
+
+HUDA-607 ikinci CI denetimi: [Google Play kanal adları](https://developers.google.com/android-publisher/tracks) ve [upload-google-play eylem girişleri](https://github.com/r0adkll/upload-google-play/blob/master/action.yml) ile dört kanal/adım eşlemesi doğrulandı. SHA-1 büyük/küçük harf/boşluk normalizasyonu ve başarısız derlemeden sonra eksik artefaktların asıl hatayı maskelememesi düzeltildi. `git diff --check` temiz. GitHub Actions'ta bu dal çalışmadan ve doğru upload anahtarı sağlanmadan `DONE` değil.
+
+HUDA-611–613 denetimi: [barkod, helal kanıtı, cami ve Diyanet raporu](HUDA_HALAL_DIYANET_AUDIT.md). Barkod akışındaki `non-halal` topluluk etiketinin “etiket yok” diye gösterilmesi düzeltildi; olumlu, olumsuz ve bilinmeyen durumlar sertifika hükmünden ayrı sunuluyor. HAK kuruluş akreditasyonu, ürün sertifikası değildir. Diyanet'in açık Awqat Salah belge listesinde cami konum API'si yok; hesap başvurusu gerekiyor. Mevcut OSM cami araması kaynak atfıyla korunuyor; gerçek cihaz, KMP derleme ve resmî ürün belgesi eşlemesi açık.
+
+HUDA-618 boyut kanıtı: [APK boyutu ve önbellek denetimi](HUDA_SIZE_CACHE_AUDIT.md). Telefon/TV debug APK'larında 45 aynı ses dosyası hem Android `res/raw` hem ortak Compose kaynaklarında bulunuyordu. SHA-256 ile eşleşen 21.819.671 baytlık Android kopyaları kaldırıldı; ortak ses dosyaları ve kullanıcı indirmeleri korundu. Temiz yeniden paketleme başarılı: telefon **81,29 → 60,28 MiB**, TV **74,16 → 53,17 MiB**. Son APK'larda ortak seslerin 45'i duruyor; kaldırılan Android raw kopyaları yok. İmzalı release AAB, cihaz indirme boyutu ve yerel ses çalışması henüz doğrulanmadığı için görev `REVIEW`.
+
+HUDA-614–617 araştırma kanıtı: [Firebase, ibadet geçmişi ve abonelik karar kaydı](HUDA_FIREBASE_BILLING_AUDIT.md). Yerel namaz işaretleri var; oruç kaydı, Auth, Firestore ve ikinci ücretli plan yok. Firestore ücretsiz kota/maliyet senaryoları, anonim hesap sınırı, özel veri kuralları ve ayrı RevenueCat entitlement gereksinimi belgelendi. Android/iOS satın almada altı aylık paket yoksa rastgele ilk paketin satın alınmasına neden olan geri dönüş kaldırıldı; mağaza sandbox testi bekliyor. Bu görevler uygulama/cihaz kanıtı olmadan `DONE` sayılmaz.
+
+4 Aralık doğrulaması: `:androidApp:assemblePhoneDebug`, `:androidApp:assembleTvDebug`, `:automotiveApp:assembleDebug`, `:wearApp:assembleDebug` birlikte **BUILD SUCCESSFUL** (`build/play-recovery-all-debug.log`). Yeni APK'lar `aapt dump badging` ile sırasıyla **421/422/423/424**; TV Leanback, Automotive CarAppActivity girişleri görüldü. TV 1080p emülatöründe sure listesini gizleyen hafız kartı yüksekliği düzeltildi; kumandayla sure açılıp ses çalındı. Oynatıcıdaki genişlik hatası ayrıca düzeltildi ve final cihaz tekrar testi sürüyor. Bunlar imzalı release AAB, AAOS emülatör, iOS veya Play onayı anlamına gelmez. RapidAPI araştırma ajanı oturum kullanım sınırına takıldı; 15 sağlayıcı tek tek doğrulanmadı.
+
+TV son cihaz kapısı: `ar.abdulsamad` için eski tam sure URL'si her bit hızında HTTP 403; sağlayıcı katalogunda tam sure kaydı yok, ayet API'sindeki 64 kbps ses HTTP 200. Tam sure kaydı olmayan kıraatçılar TV ve kıraatçı önizlemesinde ayet kuyruğuna yönlendirildi. `build/audio-catalog-fix-build.log` telefon/TV/Automotive derlemesi başarılı. `build/tv-final-runtime/audio-fixed-player.png` 1080p'de ve `build/tv-final-runtime/home-720p-final.png` ile `player-720p-final.png` 720p'de gerçek emülatör ekranlarıdır. D-pad ile Fâtiha açıldı; MediaSession `PLAYING`, sayaç ilerliyor ve tüm temel oynatma kontrolleri görünür. Son TV derlemesi `build/tv-compact-final-build.log` başarılı. Play'in TV reddi ancak yeni paket ve incelemeyle kapanır.
+
+Telefon cihaz kapısı: [Pixel 7 çalışma zamanı raporu](HUDA_PHONE_RUNTIME_QA.md). `versionCode 421` debug APK kuruldu; ana sayfa, sureler, ayarlar ve Fâtiha ayrıntısı açıldı, Fâtiha MediaSession `PLAYING` verdi. Bu akışlarda crash gözlenmedi. Widget yerleştirme, izin zamanlaması, farklı telefon boyutları ve imzalı release AAB hâlâ doğrulanmalı.
+
+HUDA-602 kod incelemesi: Automotive `MediaPlaybackTemplate` token kaydı ve MediaBrowser katalog yolları doğrulandı. Soğuk başlatılan MediaSession'a `STATE_STOPPED` ile Play/Media ID/Search eylemleri eklendi; araçtan `PLAY` komutu kayıtlı sureyi açacak şekilde yönlendirildi. `build/aaos-media-coldstart-build.log` **BUILD SUCCESSFUL**; APK kodu 423, CarAppActivity ve AAOS release manifesti doğrulandı. Android SDK'da AAOS sistem imajı bulunmadığından araç hostu testi bekliyor. [Ayrıntı](PLAY_RELEASE_RECOVERY.md).
+
+## Vaktelya paritesi — aktif takip (2026-11-30)
+
+### 1 Aralık · ayet seçici ve günlük kullanım
+
+| Durum | Teslim veya açık iş |
+|---|---|
+| REVIEW | Uyumlu tam sure kaydında Quran Foundation’ın milisaniye zamanlarıyla okunan ayeti göster. Önceki/sonraki ayete geç veya zaman damgalı listeden seç. Zamanlar kayıtla eşleşmezse mevcut oynatıcı kullanılır. |
+| REVIEW | Tecvid listesinde ilerleme, ilk bitirilmemiş derse kısayol ve tamamlanmış derslere yeniden erişim. |
+| REVIEW | Ezber ekranında Arapça metni ve meali ayrı ayrı gizleyip göstererek kendini kontrol et. |
+| REVIEW | Wear zikirmatik kutucuğunda cihazda saklanan sayaç ve hedef. Bir dokunuşla çevrimdışı sayaç ekranını aç. |
+| REVIEW | Cami paylaşımında yalnızca hedef konumu içeren OpenStreetMap bağlantısını paylaş veya kopyala. |
+| REVIEW | Android’de kamera ile barkod, diğer hedeflerde elle giriş. Ürün sorgusu başarısızsa yeniden deneme metni. |
+| REVIEW | Tam sure oynatıcısı, Quran Foundation kelime konumları ile aynı kaydın zamanları eşleştiğinde okunan sözcüğü vurguluyor. Eşleşme yoksa ayet metni kullanılıyor. Kelime sorgusunu açan Firebase değişikliği hazır, canlı dağıtım ve sesle eşzamanlı kullanım doğrulaması açık. |
+| REVIEW | Vakit planı ve ana ekrandaki sonraki vakit hesabı AlAdhan'ın döndürdüğü şehir saat dilimini kullanıyor. Cihaz ve şehir farklı tarihteyse şehir günü için vakitler yeniden alınır. Fiziksel alarm ve gün değişimi doğrulaması açık. |
+| REVIEW | Tekrar aralığı ayet başına cihazda saklanıyor. Zor ayetler zamanı gelince önce gösterilir. Kolay ayetlerde aralık uzar, aynı ayeti art arda derecelendirme aralığı yanlışlıkla büyütmez. |
+| TODO | Kıraat paketlerinde indirmeye başlamadan önce boyutu göster, yarım dosyayı doğrula ve yer açma ekranı sun. |
+| IN PROGRESS | Kelime vurgusu ve tam surede kaldığın saniyeyi cihazda saklama eklendi. Kıraatçı önizlemesi dinleme konumunu değiştirmez. Ses indirme, canlı kelime verisi ve Auto/AAOS ile TV cihaz doğrulamaları açık. |
+| REVIEW | Cami sonuçlarında asıl OpenStreetMap kaydı açılıyor. Eksik, kapalı veya yinelenen konumlar için OSM'nin harita notu yönergesine erişilebiliyor. Canlı harita kullanımı doğrulanacak. |
+| IN PROGRESS | Barkod ekranında HAK kuruluş listesi ve TSE belge sorgulama bağlantısı var. Barkodla doğrudan eşleşen belge, ürün kapsamı ve geçerlilik kaynağı için anlaşmalı bir veri kaynağı gerekiyor. |
+
+Ruflo 20 kişilik ekip oluşturdu. Deneme görevi model sağlayıcısı yapılandırılmadığı için çalışmadı. Yerel uzman görevleri uygulama ve kaynak incelemesi olarak yürütüldü.
+
+Doğrulama. Telefon, Android TV, Automotive OS, Wear OS ve web JS/Wasm Kotlin görevleri birlikte başarılı. Önceki oturumun kullanım sınırı bu derlemenin tekrarını engellemedi. Gerçek saat, iOS ve tarayıcı davranışı açık. Huda'nın üretim API adresinden canlı zamanlama yanıtı bu oturumda doğrulanamadı. [Quran Foundation zamanlama sözleşmesi](https://api-docs.quran.com/docs/content_apis_versioned/4.0.0/chapter-reciter-audio-file/)
+
+Şehir saat dilimi ve cami kaynak bağlantıları eklendikten sonra telefon, TV, AAOS, Wear, web JS ve Wasm Kotlin derlemesi yeniden başarılı. ADB taraması açık cihaz veya emülatör göstermedi. Alarmın gece yarısı ve farklı cihaz saat diliminde tetiklenmesi cihaz doğrulaması bekliyor.
+
+Kelime vurgusu, tam sure ses konumu, ayet bazlı tekrar ve camiye gidiş hesabından sonra aynı altı Kotlin derleme hedefi başarılı. Firebase fonksiyonundaki yeni sorgu seçenekleri sözdizimi kontrolünden geçti. Dağıtım, canlı API, fiziksel cihaz ve tarafların sağladığı sertifika verisi doğrulamaları açık.
+
+### 1 Aralık · çevrimdışı ses ve cihaz entegrasyonları
+
+### 20 uzmanlık görevi · ürün müdürü dağıtımı
+
+Bu turda dört eşzamanlı yerel ajan sınırıyla üç uzman uygulama görevinde çalıştı. Ruflo'da 20 kapasiteli hiyerarşik swarm ve aşağıdaki görev kartları açıldı. Ruflo'nun LLM yürütmesi sağlayıcı anahtarı eksik olduğu için başlamadı. Kayıtlı bir Ruflo ajanını çalışan ajan olarak saymıyoruz.
+
+| # | Kıdemli unvan | Durum | Kabul çıktısı |
+|---|---|---|---|
+| 1 | Ürün Müdürü | IN PROGRESS | Platform başına kanıtlı parite ve teslim ölçütleri |
+| 2 | Cami Veri Mühendisi | REVIEW | OSM sorgu, harita ve kaynak nitelikleri |
+| 3 | Kur’an Eğitim İçeriği Mühendisi | IN PROGRESS | Kaynaklı Elif-Ba ders akışı |
+| 4 | Wear OS Mühendisi | REVIEW | Şehir saat diliminde sıradaki vakit ve kalan süre |
+| 5 | Android Auto Mühendisi | REVIEW | İndirilen sesin medya kataloğunda sürüş doğrulaması |
+| 6 | AAOS Mühendisi | REVIEW | Araç içi ayardan yerel Fâtiha indirme/silme eklendi; araç emülatöründe katalog doğrulaması açık |
+| 7 | TV Deneyim Mühendisi | REVIEW | Kumanda ile önceki/sonraki ayet ve İngilizce etiketler eklendi; gerçek TV doğrulaması açık |
+| 8 | iOS Mühendisi | TODO | Xcode ile barkod ve konum doğrulaması |
+| 9 | Web Mühendisi | REVIEW | Fotoğraf barkod ve 3B sahne tarayıcı doğrulaması |
+| 10 | Ses İçerik Editörü | TODO | Kayıt bazında kaynak ve izin defteri |
+| 11 | Ezan Altyapı Mühendisi | TODO | Bildirim kanalı ve gerçek cihaz sesi |
+| 12 | Hafızlık Mühendisi | TODO | Kullanıcı kaydıyla örnek sesin karşılaştırılması |
+| 13 | Erişilebilirlik Mühendisi | REVIEW | Ekran okuyucu, büyük yazı, RTL ve hareket |
+| 14 | Gizlilik Mühendisi | REVIEW | Konum, barkod ve ses kaydının veri akışı |
+| 15 | Çevrimdışı İçerik Mühendisi | IN PROGRESS | Depolama ve kesintiden devam |
+| 16 | API Güvenilirlik Mühendisi | TODO | Diyanet erişimi ve kaynak geri dönüşü |
+| 17 | Paylaşım Mühendisi | TODO | Arapça hikâye kartı taşma kontrolü |
+| 18 | Test Otomasyonu Mühendisi | TODO | Cihazlara göre kritik yol doğrulaması |
+| 19 | Performans Mühendisi | TODO | Başlangıç ve düşük bellek ölçümü |
+| 20 | Yayın Mühendisi | TODO | Release artefaktı ve mağaza kapıları |
+
+### 2 Aralık · ürün tasarımı ve etkileşim sprinti
+
+Kullanıcının genişletilmiş isteği İngilizce ana prompta ve 20 kıdemli ajan görevine çevrildi. Her görev görünür kullanıcı akışı, kaynak, dosya sahipliği, platform ve doğrulama bekliyor. [English sprint brief](HUDA_PRODUCT_SPRINT_EN.md)
+
+Bu turda yürütülen uzmanlıklar. Android TV'de ayet kuyruğu için önceki/sonraki D-pad kontrolleri ve web cami mimarisi sahnesinde fare ve parmak sürükleyerek döndürme kodu eklendi. Ayarlarda kalıcı varsayılan kıraat hızı eklendi. Telefon ve web barkod taraması geçerli koddan sonra ürün sorgusunu otomatik başlatır. Son kod ve derleme kabulü aşağıdaki doğrulama kapısında güncellenecek.
+
+Fâtiha dinle ve tekrar et dersine metni gizle, ezberden oku, aç ve kendi çalışmanı kaydet akışı eklendi. İlerleme yedi ayet için cihazda saklanıyor ve otomatik telaffuz puanı sunulmuyor. Ortak sayfa başlıkları ekran okuyucu başlığı olarak işaretlendi, filtreler en az 48 dp dokunma alanı ve seçili durum duyurusuna sahip. Ayet, dua, Esmâ ve hadis paylaşım sonuçları canlı duyuruluyor. Android TV'deki ayet kontrolleri Kotlin derlemesini geçti; gerçek kumanda testi açık.
+
+İkinci UI turunda cami araması yenilenirken son sonuçlar korunuyor, hata ve boş sonuç için doğrudan eylem gösteriliyor. Uzun dua görseli metni ölçüyor; sığmadığında eksik alıntı yerine tam metne yönlendirme sunuyor. Ezber ses kaydı Ayarlar'dan onayla silinebiliyor. iOS fotoğraf seçicisinin iptal ve süre aşımı temizliği ile per-vakit bildirim anahtarları için ajan çalışması kullanım sınırı nedeniyle yarıda kesildi; bu dosyalar yeni doğrulama turuna alındı.
+
+Devam doğrulaması. iOS fotoğraf seçicisi kapanma ve Compose sökülme durumunda isteği temizliyor. Vakit bazlı anahtarlar anında görünür duruma geçiyor; alarm planı eşzamanlı çağrılarda tek sıradan kuruluyor. Mübarek gün sağlayıcısının hata vermesi namaz hatırlatıcı planını durdurmuyor. iOS için Xcode derlemesi ve gerçek cihaz kontrolü hâlâ açık.
+
+Entegrasyon derlemesinde telefon, TV, Automotive, Wear ve web JS/Wasm Kotlin hedefleri başarılı. Sonradan çevrimdışı Fâtiha dosyasında boyut ve MP3 imza doğrulaması sıkılaştırıldı. Son Android derlemesi bu değişiklikten sonra yeniden çalıştırılacak. Fâtiha dersinin kaynak satırı varsayılan Abdullah Basfar sesi ile seçilen meal yayınını ayrı belirtiyor. [AlQuran Cloud koşulları](https://alquran.cloud/terms-and-conditions)
+
+Bu dalgada uygulananlar. Fâtiha’nın ilk tecvid dersine ayet ayet dinle ve tekrar et çalışması eklendi. Metin ve ses mevcut Kur’an veri kaynağından geliyor. Android’de aynı ekrandan kişisel ses kaydı kullanılabiliyor. Cami aramasında yalnız `building=mosque` etiketiyle eşleşen, kullanımı belirsiz yapılar sonuçlardan çıkarıldı. Varsa Türkçe ad, açılış ve ibadet saatleri ile tekerlekli sandalye bilgisi OSM kaydı olarak gösteriliyor. Wear ekranı şehir saat diliminde sıradaki vakti ve kalan dakikayı gösteriyor. [AlQuran Cloud ses şeması](https://legacy.alquran.cloud/cdn) · [OpenStreetMap yapı etiketi](https://wiki.openstreetmap.org/wiki/Tag:building%3Dmosque)
+
+İkinci incelemede Fâtiha alıştırması seçili meal tercihini kullanıyor, ayet değişince önceki ayetin sesini durduruyor ve ekran okuyucuya yeni ayeti duyuruyor. Wear eşitlemesi geç veya eski tarihli telefon yanıtını reddediyor. Cami aramasında koordinat önbellek anahtarı tam konumla hesaplanıyor; Overpass hata açıklaması boş sonuç olarak önbelleğe alınmıyor. [Overpass servis durumu](https://wiki.openstreetmap.org/wiki/Overpass_API/status)
+
+Son dalga doğrulaması. `:androidApp:compilePhoneDebugKotlin`, `:wearApp:compileDebugKotlin`, `:webApp:compileKotlinJs` ve `:webApp:compileKotlinWasmJs` birlikte başarılı. Bu turda gerçek cihazda yeni cami sonucu, Wear eşitlemesi ve Fâtiha dersi oynatma doğrulaması yapılmadı.
+
+| Yüzey | Durum | Uygulanan iş ve kalan doğrulama |
+|---|---|---|
+| Android telefon | REVIEW | Mişari Raşid el-Afasi’nin Fâtiha kaydı, kullanıcı isteğiyle yaklaşık 1,4 MB olarak indirilir. Boyut doğrulaması, özel depolama, dinleme, duraklatma ve silme var. Çoklu sure/kıraatçı paketi ve uçak modu kontrolü açık. |
+| Android telefon | REVIEW | Ezber ekranında izinle 45 saniyeye kadar cihaz içi ses kaydı, dinleme ve silme. Yeni kayıt başarıyla tamamlanınca önceki örnek değiştirilir. Otomatik telaffuz karşılaştırması açık. |
+| Android telefon | REVIEW | Ayarlarda kaynak atıflı CC0 ezan seçeneği. Bildirim kanalı ve gerçek cihaz ses kontrolü açık. |
+| Android Auto / AAOS | REVIEW | Medya kataloğunda sure ve kıraatçı adıyla son dinlenen kayda dönüş ve kayıtlı tam sure konumundan devam. Android Auto telefonda indirilmiş Fâtiha’yı gösterir. Bağımsız AAOS ayarından aracın kendi depolamasına Fâtiha indirme ve silme eklendi; araç doğrulaması açık. |
+| Wear OS | REVIEW | Telefonun seçili şehir vakitlerini saatten iste, önbellekten gör. Kutucuk sıradaki vakitte veya şehir günü değiştiğinde yerel görünümü yenilemek üzere sisteme süre bildirir. Eşleşmiş saat testi ve bağımsız çevrimdışı ses açık. [Wear OS kutucuk yenilemesi](https://developer.android.com/training/wearables/tiles/update) |
+| Web / iOS | REVIEW | Ürün fotoğrafından cihaz üzerinde barkod okuma. Webde destekleyen tarayıcı gerekli, iOS’ta Vision kullanılır. Elle giriş mevcut. iOS derlemesi ve iki yüzeyin gerçek cihaz/tarayıcı kontrolü açık. |
+| Web | REVIEW | Özgün 3B cami mimarisi sayfası, klavye ve dokunmatik kontroller, hareket azaltma desteği, metinsel mimari açıklamalar. Görsel tarayıcı kontrolü açık. |
+| Tecvid | REVIEW | Diyanet Elif-Ba ve ders videoları bağlantıları. Ders içine gömülü öğretmen kaydı ve zamanlı altyazı açık. |
+
+Fâtiha dosyası 1.420.155 bayt ve kaynak sunucu HTTP 200 ile ses içeriği döndürüyor. Sağlayıcı kişisel/eğitim amaçlı kullanımı belgeliyor. Ticari katalog genişletilirken her kaydın izni ayrıca değerlendirilecek. Ezan dosyası CC0, 338.741 bayt ve SHA-256 değeri `FAEB03E4338554FB8B54DBA98ED4949648615B58E991BBD560A89F4837DDE413`. [AlQuran Cloud koşulları](https://alquran.cloud/terms-and-conditions) · [Wikimedia Commons ezan kaydı](https://commons.wikimedia.org/wiki/File:Adhan.ogg) · [Diyanet Elif-Ba](https://kuran.diyanet.gov.tr/elifba/)
+
+Pixel 7 emülatörüne telefon debug paketi kuruldu. REA, `/offline` açılış isteğini ve ön plandaki Huda etkinliğini doğruladı. Ekran incelemesinde tanıtım göründü. Sistem arayüzü yanıt uyarısı ve ön plan değişimi nedeniyle indirme, uçak modu oynatma ve mikrofon akışı açık. JavaScript kontrollerinde 3B modelin döndürme, yakınlaştırma, sıfırlama ve klavye hareketleri ile barkod köprüsünün başarı ve desteklenmeyen tarayıcı akışları doğrulandı.
+
+Son entegrasyon derlemesi başarılı. Telefon, Android TV, Automotive OS ve Wear OS debug APK’ları üretildi. Web JS ve Wasm Kotlin hedefleri derlendi. iOS derlemesi macOS/Xcode ve cihaz doğrulaması bekliyor.
+
+2 Aralık son doğrulaması. Android telefon, TV, Automotive OS ve Wear OS debug APK’ları yeniden paketlendi; web JS ve Wasm Kotlin hedefleri aynı komutta derlendi (`build/huda-final-assembly.log`, `BUILD SUCCESSFUL in 2m 17s`). Android çevrimdışı Fâtiha indirmesinde beklenen dosya boyutu, aktarılan bayt sayısı ve MP3 imzası doğrulanıyor. Araç uygulamasında park halinde açılan medya ayarından aracın kendi depolamasına Fâtiha indirip silme eklendi; oynatma araç medya kataloğunda kalıyor. TV ana ekran etiketleri uygulama diline bağlandı. Fâtiha dersinde boş ayet yanıtı, tekrar deneme ve ekran okuyucu duyuruları düzeltildi. Ana ekranın vakit kartı dakika ve şehir gün değişiminde yenileniyor. Gerçek telefon/TV/AAOS/Wear cihazlarında uçtan uca davranış, iOS Xcode derlemesi ve web tarayıcı görsel kontrolü hâlâ açık. [Android Automotive medya ayarları](https://developer.android.com/training/cars/media/automotive-os)
+
+3 Aralık devamı. İngilizce arayüzde Türkçe kalan ezber ses kaydı ve Esma dinleme kontrol metinleri çevrildi. AAOS çevrimdışı ses ayarlarına İngilizce dizeler, ekran okuyucu başlığı ve durum duyurusu eklendi. Web barkod fotoğraf seçimi kameraya zorlanmıyor; 3B cami modeli sürüklenirken ekran okuyucu her kareyi anons etmiyor. Web JavaScript sözdizimi ve tüm Android telefon/TV/AAOS/Wear debug APK paketleri ile web JS/Wasm Kotlin derlemesi yeniden başarılı (`build/huda-dec03-assembly.log`, `BUILD SUCCESSFUL in 3m 34s`). Pixel_7 AVD başlatılırken mevcut örnek çakışması bildirdi; ADB cihaz göstermedi. Bu nedenle APK kurulumu, gerçek ekran, araç ve saat çalışma testi ile web tarayıcı görsel kontrolü açık. iOS Xcode derlemesi de açık.
+
+3 Aralık API entegrasyonu. Kullanıcının açık dört sekmesi incelendi: Quran Foundation Content API, RapidAPI'deki 15 “quran” sonucu, fawazahmed0/quran-api ve Stoplight api-docs.io. Sonuncusu içerik API'si değil, OpenAPI önizleme aracıdır. Quran Foundation proxy OAuth kapsamını route başına daralttı ve yinelenen/sınır dışı query değerlerini reddediyor (`npm test --prefix functions`: 5/5 başarılı). Fawaz'ın açık JSON katalogu sure ekranında isteğe bağlı çeviri karşılaştırmasına bağlandı; ayet sırası doğrulaması, kaynak/çevirmen atfı, OCR uyarısı ve RTL var. Android telefon/TV/AAOS/Wear APK hedefleri, web JS/Wasm ve Android host testleri aynı derlemede başarılı (`build/huda-api-final-build.log`, `BUILD SUCCESSFUL in 38s`). [20 görev ve yürütme durumu](HUDA_API_INTEGRATION_SPRINT.md) · [RapidAPI denetimi](HUDA_API_MARKETPLACE_AUDIT.md) · [REA kanıtı](HUDA_REA_API_EVIDENCE.md)
+
+API açık kapıları: Quran Foundation için onaylı üretim kimliği ve sunucu dağıtımı gerekli; prelive yalnız 1–2. sureleri içeriyor. RapidAPI ücretsiz kota görünen iki sağlayıcının bile abonelik/anahtar ve içerik yeniden kullanım izni doğrulaması gerekir. Fawaz koleksiyonundaki çevirilerin ayrı yayımlama hakları ve gerçek cihaz ekranı kontrolü açık. Ruflo'da 20 uzman kaydı açıldı; model sağlayıcısı olmadığı için `agent_execute` başlamadı (`taskCount=0`). Yerel ajan işleri yürüttü; 20 kayıt çalışan ajan olarak sayılmıyor.
+
+REA son paket kontrolü. Yeniden üretilen telefon APK'sının SHA-256 değeri `d4578619a5ac2e543f1ef9dd53864f74f79be574fe4d4c8bbcaaf4f70609e15f`. REA statik sınıf envanterinde `FawazQuranApi`, `FawazEdition` ve `SurahDetailScreenKt` bulunuyor; bu, CDN yanıtı veya ekranın cihazda çalıştığına dair kanıt değildir. [Ayrıntılı REA notu](HUDA_REA_API_EVIDENCE.md)
+
+### 20 uzmanlık işi · oynatıcı, öğrenme ve cihaz deneyimi
+
+İki saatlik çalışma penceresi için birbirinden bağımsız 20 iş. Aynı anda en fazla üç yerel uzman, ana entegrasyonla birlikte çalışır. Her işin bitiş ölçütü gerçek giriş noktası ve gözlenebilir kullanıcı davranışıdır.
+
+| # | Uzmanlık | Durum | Teslim veya kabul ölçütü |
+|---|---|---|---|
+| 1 | Kıraat oynatıcı | REVIEW | Tam sure dinlerken iki zaman noktası işaretle, B’ye gelince A’ya dön. |
+| 2 | Oynatma zamanlaması | REVIEW | 15/30/60 dakika seç, geri sayımı gör, iptal et veya süre bitince dinlemeyi duraklat. |
+| 3 | Hareket erişilebilirliği | REVIEW | Hareket azaltma tercihi açıkken oynatıcı süslemesi dönmez. |
+| 4 | Tecvid alıştırması | REVIEW | Mevcut ders örnekleriyle beş soruya kadar eşleştirme, gerekçeli cevap, puan ve yeniden deneme. |
+| 5 | Wear OS günlük kullanım | REVIEW | Telefon kapalıyken zikirmatik kullan, 33/99 hedefi seç ve sayaç durumunu saatte sakla. |
+| 6 | Wear OS erişilebilirliği | REVIEW | Hedefi titreşim ve ekran okuyucuyla duyur, yanlış dokunuşu geri al, sıfırlamayı onayla. |
+| 7 | Web gezinme | REVIEW | Ana sayfadan ders, Esmâ ve cami rotalarına ulaş. |
+| 8 | TV oynatıcı | REVIEW | Kumandayla uyku zamanlayıcısını kur, kalan süreyi gör ve iptal et. |
+| 9 | Kıraatçı keşfi | REVIEW | Tam sure ve ayet ayet kayıt filtresi, aksan ve noktalama toleranslı arama. |
+| 10 | Kelime zamanları | REVIEW | Aynı kayda ve kelime konumlarına ait zamanları kullan, eksik veride ayet metnine dön. Üretim proxy dağıtımı açık. |
+| 11 | Çevrimdışı kıraat | REVIEW | Android Fâtiha indirme ve silme eklendi. Çoklu indirme sırası ve kesintiden devam açık. |
+| 12 | Öğretmen kayıtları | IN PROGRESS | Diyanet ders kaynakları bağlantılı. Uygulama içi öğretmen sesi ve Arapça/Türkçe zamanlı altyazı açık. |
+| 13 | Hafızlık kaydı | REVIEW | Android’de yerel kayıt ve dinleme var. Otomatik karşılaştırma açık. |
+| 14 | Android Auto | REVIEW | Son dinlenen sure, kıraatçı ve konum gösterimi. Telefona indirilmiş Fâtiha için çevrimdışı katalog. Araçta kullanım açık. |
+| 15 | Automotive OS | REVIEW | Kayıtlı konumdan devam etme. Araçtaki sistem medya tarayıcısının doğrulaması ve AAOS üzerinde indirme açık. |
+| 16 | Wear OS vakit kartı | REVIEW | Son eşitleme ve şehir günü denetimi. Eşleşmiş saat doğrulaması açık. |
+| 17 | Cemaate yetişme | REVIEW | Kullanıcının teyit edip yazdığı cemaat saati, hazırlık ve yürüyüş süresinden çıkış saati hesaplanıyor. Otomatik doğrulanmış saat kaynağı ve alarm açık. |
+| 18 | Ezan ses kataloğu | REVIEW | Android’de CC0 kaynak ve yeni ses seçeneği. Cihazda ön dinleme ve iOS seçenekleri açık. |
+| 19 | 3B eğitim sahnesi | REVIEW | Webde özgün cami modeli, klavye ve dokunmatik kontroller, hareket azaltma ve metinsel açıklamalar. |
+| 20 | Platform doğrulaması | REVIEW | Son telefon, TV, AAOS, Wear, web JS ve Wasm Kotlin derlemeleri başarılı. iOS derlemesi ve cihaz/tarayıcı kullanımı açık. |
+
+Üç yerel uzman uygulama ve bağımsız kaynak incelemesi yaptı. Android Cast konum güncellemelerinin birbirini ezmesi, tekrarlı arama komutları ve süre bitiminden sonra geç gelen sayfayla sesin yeniden başlaması için önlem eklendi. 20 işin koordinasyonu ve gerçek ajan sayısı ayrı takip ediliyor.
+
+Kıraatçı araması, kelime zamanları ve önbellek davranışı için [Quran for Android sürüm notları](https://github.com/quran/quran_android/releases) referans alındı. Ses kaynakları ve gelişmiş işler [ileri ürün dosyasında](HUDA_ILERI_URUN_VE_SES_KAYNAKLARI.md).
+
+### 100 uzman görevlik çalışma
+
+[Görev kartları ve 120 dakikalık iş akışı](HUDA_100_UZMAN_GOREVI.md) dosyasında her uzman için kıdemli rol, görev ve teslim biçimi var. Bu oturumdaki Ruflo 100 isteğine karşı 50 kayıt kapasitesi döndürdü. Deneme görevi LLM sağlayıcısı yapılandırılmadığı için başlayamadı. Üç yerel uzman TV, paylaşım ve cami aramasında görev aldı.
+
+[İleri ürün işleri ve ses kaynakları](HUDA_ILERI_URUN_VE_SES_KAYNAKLARI.md) içinde kayıt bazında adaylar, rakip özelliklerinin dayanakları ve sekiz kıdemli ekip için uygulama ve cihaz kabul ölçütleri var.
+
+| Düzey | Durum | İş ve kabul ölçütü |
+|---|---|---|
+| Basit | REVIEW | Ayet, hadis, dua ve Esmâ kartları için 1080 × 1920 hikâye formatı. Görsel çıktı ve Arapça taşma kontrolü açık. |
+| Orta | REVIEW | TV ana ekranından 99 Esmâ kaydını başlatma ve duraklatma. TV kumandası ve fiziksel cihazda ses kontrolü açık. |
+| Orta | REVIEW | iPhone için tek seferlik ön plan konum izni, süre sınırı ve şehir geri dönüşü. macOS derlemesi ve cihaz doğrulaması açık. |
+| Orta | REVIEW | Namaz şehriyle konum izni olmadan cami arama, şehir sonucunu haritada açma, Overpass isteklerini sıraya alma ve web ana sayfasına cami bağlantısı. |
+| İleri | REVIEW | Uyumlu tam sure kaydında kelime vurgusu ve A–B tekrarı kodda var. Canlı proxy ve gerçek oynatma doğrulaması açık. |
+| İleri | TODO | Sürümlü kıraat indirme paketi, altyazılı öğretmen kaydı, ezberde kendi kaydını örnekle karşılaştırma ve kaynaklı cemaate yetişme planı. |
+| Orta | REVIEW | Wear vakit kutucuğu, Android Auto ve AAOS devam akışı ve web/iOS fotoğraftan barkod eklendi. Wear bağımsız çevrimdışı medya, iOS canlı kamera ve gerçek cihaz doğrulamaları açık. |
+| Orta | TODO | İlave kıraatçılar ve ezan sesleri için kayıt bazında izin, kaynak, rivayet, atıf ve indirme koşulları. Tecvid derslerine doğrulanmış ses, alıştırma ve zamanlı altyazı. |
+| Yaratıcı | REVIEW | Webde özgün etkileşimli 3B cami modeli. Klavye ve dokunmatik kontroller, hareket azaltma ve mimari açıklamalar eklendi. Native telefon ve TV deneyimi açık. |
+| Yaratıcı | TODO | Dinle ve tekrar et akışı, ayet konumuna bağlı ders altyazısı ve kaynaklı etkileşimli açıklamalar. |
+| Servis | BLOCKED | Diyanet Awqat Salah için kurumun başvurusuyla servis hesabı. AlAdhan mevcut sağlayıcı olarak kullanılabilir. |
+
+Bu turun derleme sonucu. Telefon, Android TV, Android Automotive OS, Wear OS ve ortak web JS/Wasm Kotlin görevleri başarılı. Fiziksel cihaz, iOS derlemesi ve hikâye görseli çıktısı doğrulaması açık.
+
+Kaynak araştırması. [Quran for Android](https://github.com/quran/quran_android) ve [Quran.com web](https://github.com/quran/quran.com-frontend-next) ürün akışı referansı. [Quranic Universal Library](https://github.com/TarteelAI/quranic-universal-library) kaynak kataloğu adayı. [Adhan Kotlin](https://github.com/batoulapps/adhan-kotlin) cihaz içi hesaplama adayı. [Tanzil](https://tanzil.net/docs/Text_License) değişmeden dağıtım ve atıf koşullarını yayımlıyor. [OpenStreetMap](https://www.openstreetmap.org/copyright) cami verisinde kullanılan kaynak. [YouTube koşulları](https://developers.google.com/youtube/terms/developer-policies) çalıcı kullanımını ve ses bileşeninin ayrı kullanımını düzenliyor. Çevrimdışı ses için hak sahibinin sunduğu dosya ve kayıt bazında kullanım koşulu kayda alınacak.
+
+- Bu dal `codex/vaktelya-feature-parity`, main'in `98c3730` ucundan ayrılmıştır; önceki cami/barkod/Esma değişiklikleri bu dala taşınmıştır.
+- Bu devam turunda mevcut altı tecvid dersine cihaz içi tamamlanma kaydı ve ilerleme göstergesi eklendi; ders metinleri genişletilmedi, telaffuz için öğretmen kontrolü notu eklendi.
+- Gizlilik sayfası, yakın cami aramasında OpenStreetMap'e koordinat gönderilmesini ve barkod sorgusunda Open Food Facts'e barkod gönderilmesini açıklayacak şekilde düzeltildi.
+- Resmî Android platform belgeleri ve repo kaynaklarıyla telefon/TV/Android Auto/AAOS/Wear/iOS/Web yüzeyleri ilk tur incelendi. TV/Auto/AAOS/Wear'da kamera ve uzun öğrenme akışlarını göstermemek kasıtlı platform uyarlamasıdır.
+- Ruflo 29 uzman ajan kaydı oluşturdu (istek 30'du; son kayıt ajan-sınırı/timeout nedeniyle oluşmadı). Kayıtlı ajanları çalıştırma çağrısı sağlayıcı kimlik bilgisi bulunmadığı için başarısız oldu. Native ajanlar read-only audit yaptı. Bunlar aktif uygulama ajanı olarak sayılmıyor.
+- Web JS/Wasm için kullanıcı eylemiyle başlayan tarayıcı konumu eklendi ve derlendi. iOS konum kodu eklendi, macOS derlemesi açık. iOS/Web kamera taraması açık. Web’de elle barkod araması var.
+- Son doğrulama: telefon, TV, AAOS, Wear, JS ve Wasm derleme hedefleri birlikte başarılı; son ortak değişikliklerden sonra `:shared:compileAndroidMain`, `:shared:compileKotlinJs`, `:shared:compileKotlinWasmJs` yeniden başarılı. iOS toolchain ve cihaz runtime'ı bu Windows oturumunda doğrulanmadı.
+- Açık dış kapı: Diyanet API başvurusu/credential, ders içeriği için nitelikli editoryal review, gerçek cihaz/Auto DHU/AAOS/Wear/iOS doğrulamaları.
+
+## Vaktelya özellik paritesi ek işi (2026-11-30)
+
+| Alan | Durum | Bu daldaki sonuç / açık kapı |
+|---|---|---|
+| Yakın camiler | IN PROGRESS | Android'de isteğe bağlı tek seferlik konum izni, 1/3/5 km arama, OpenStreetMap Overpass listesi, mesafe ve yol tarifi eklendi. Kapsam topluluk verisine bağlıdır; iOS/Web konum sağlayıcısı ve cihaz doğrulaması açık. |
+| Barkodla ürün bilgisi | IN PROGRESS | Android Google Code Scanner + Open Food Facts v3 barkod sorgusu eklendi. Etiket yokluğu “doğrulanamadı”dır; topluluk etiketi helal sertifikası sayılmaz. ODbL kaynağı/şartları görünür, cihaz tarama doğrulaması açık. |
+| Esmâü’l-Hüsnâ toplu ses | REVIEW | 99 ismin tam toplu Arapça kaydı Esmâ listesinde görünür bir dinle/duraklat kontrolü ve CC0 kaynak bağlantısıyla sunuluyor; Settings girişi ses kaydını açıkça belirtiyor. Fiziksel cihazda ses doğrulaması bekliyor. |
+| Diyanet namaz servisi | BLOCKED | Resmî Awqat Salah servisi başvuru, OAuth token'ı ve kota koşulları istiyor. Uygulama kimliği/erişim hesabı/secret yok; gizli web uçları tahmin edilmeyecek ve token APK'ya konmayacak. Var olan AlAdhan sağlayıcısı korunuyor; yetkili erişim alınırsa backend proxy olarak eklenecek. |
+| Vaktelya APK yeniden incelemesi | BLOCKED | Önceki statik REA kanıtları `VAKTELYA_INTEGRATION_MATRIX.md` içinde kayıtlı. Belgedeki Downloads APK yolu bu çalışma sırasında boştu; yeni APK olmadan REA paket incelemesi yenilenemiyor. |
+
+Bu işteki Android derlemesi ilk denemede, ana daldan gelen `PrayerWidgetProvider.kt` dosyasındaki iki kopyalı merge-conflict metni yüzünden durdu. Aynı dosya bu dalda tek kopyaya indirildi; `:androidApp:compilePhoneDebugKotlin --no-configuration-cache` başarılı. Cihaz üzerinde konum izni, barkod taraması ve ses testi henüz yapılmadı.
+
 ## Yeni Öncelikli Yol Haritası - Sesli Kur’an ve Çoklu Platform (2026-11-21)
 
 Amaç: Türkçe kullanımı, doğrulanmış kıraatçı seçkisi ve kaldığı yerden devam deneyimini Android Auto, Wear OS, Android TV ve Google Cast’e taşımak. KMP ortak katmanda katalog, playback durumu, devam noktası ve indirme politikaları; yüzeylere özel UI/medya entegrasyonları platform katmanlarında tutulacak. Mevcut uygulama/web akışı korunacak.
@@ -524,8 +749,23 @@ Bir görev `DONE` olmadan önce:
   - Durum: REVIEW
   - Sonuç: Quran Foundation bölüm adları seçili arayüz dilinde isteniyor; Arapça arayüzde İngilizce anlam gösteriliyor. Ağ/boş yanıt durumunda mevcut İngilizce anlam korunuyor. Kaynak çağrısı repository katmanında ve 3 saniye zaman aşımıyla yapılıyor.
 - [ ] HUDA-541 - Çevrimdışı içerik ekranının ilk açılış çökmesini önle
-  - Durum: REVIEW
-  - Sonuç: Manifest okuma/temizleme ve kayıtlı kaynak tercihlerini okuma hata toleranslı hale getirildi. Kullanıcı geri bildirimi: internet açıkken uygulamada çevrimdışı içerikler sayfasına ilk kez girerken çöküyor. Gerçek stack trace/cihaz logu henüz yok; emülatör veya cihazda ilk açılış doğrulaması bekliyor.
+  - Durum: DONE (Pixel 7 Android 36 emülatörü)
+  - Sonuç: Logcat'te `MissingResourceException` ile `vaktelya_quran_134.mp3` arandığı yakalandı; paketlenmiş dosya `vaktelya_quran-134.mp3` idi. `VaktelyaCatalog.localUri` dosya adındaki tireyi artık alt çizgiye çevirmiyor. 43 manifest kaydının Compose files karşılığı doğrulandı. Yeni APK'da `/offline` soğuk açılışı, liste ve yerel `Dinle` → `Duraklat` akışı çalıştı; FATAL yok.
 - [ ] HUDA-542 - Esmaü'l-Hüsna ekranındaki liste çökmesini önle
   - Durum: REVIEW
   - Sonuç: Esma ve Vaktelya katalog gridleri ekranın kalan yüksekliğine sığacak şekilde sınırlandı. Kök neden gerçek stack trace ile doğrulanmadı; cihazda açılış kontrolü bekliyor.
+
+### 4 Aralık: API kaynak ve hak doğrulaması
+
+- HUDA-610 **REVIEW** — RapidAPI aramasındaki 15 adayın önceki envanteri korunup canlı sağlayıcı/koşul kontrolü [API denetimine](HUDA_API_MARKETPLACE_AUDIT.md) işlendi. Islamic Utility Basic'in 10.000/ay ve 60/dakika sert kotası doğrulandı; üçüncü taraf ses hakları açık. Diğer adayların çoğunda fiyat, yeniden kullanım izni veya gerçek yanıt kanıtı yok. Üretim entegrasyonu için uygunluk kanıtlanmadı.
+- HUDA-611 **BLOCKED** — [Diyanet Awqat Salah](https://awqatsalah.diyanet.gov.tr/) resmî başvuru ve servis hesabı ister. Belgelenen vakit, şehir, dinî gün ve günlük içerik uçları ile token/kota sınırları kaydedildi; erişim kimliği olmadan uygulama entegrasyonu yapılamaz.
+- HUDA-612 **REVIEW** — [HAK](https://hak.gov.tr/) akreditasyon listesi belgelendirici kurumları gösterir; HAK ürün sertifikası vermez. [TSE sorgusu](https://basvuruportal.tse.org.tr/genel/apmbelgearama.aspx) ayrı ürün/belge kanalıdır. Resmî, herkese açık barkoddan helal kararı veren API saptanmadı. Mevcut barkod akışı belge eşleşmesi yoksa “doğrulanamadı” demeli.
+- Quran Foundation için önemli belge düzeltmesi: [güncel Content quickstart](https://api-docs.quran.com/docs/quickstart/) varsayılan **Production Content** okuma erişiminin yeni backend hesabına hemen verildiğini, 114 surenin mevcut olduğunu söylüyor. Eski “üretim içerik için ayrıca onay gerekir” kabulü kaldırıldı. Gerekli işler: backend kimliği, Production proxy dağıtımı, 1/3/114 sure canlı testleri, atıf ve [cache/Content Sync şartları](https://api-docs.quran.com/legal/developer-terms/).
+
+### 5 Aralık: Play politika ve TV reklam kapısı
+
+- HUDA-620 **REVIEW** — Play Console'daki Automotive kategori ihlali 5 Aralık'ta hâlâ açık: Alpha ve dahili testte sürüm kodu 1, üretimde 417 listeleniyor. Yerel Automotive release manifestinde `appCategory=audio`, `androidx.car.app.category.MEDIA` ve yalnız `com.android.automotive` metadata'sı doğrulandı; bu, eski Play paketlerini kendiliğinden değiştirmez. Doğru upload anahtarıyla imzalı yeni AAB, ayrı Automotive kanalı, eski paketlerin kanallardan çıkarılması ve Play incelemesi bekliyor.
+- HUDA-621 **REVIEW** — `:shared:compileKotlinJs`, `:shared:compileKotlinWasmJs`, telefon/TV/Automotive/Wear debug APK derlemeleri ve `:shared:testAndroidHostTest` 5 Aralık'ta birlikte başarılı (`build/play-policy-final-verification.log`). Bu derleme Play onayı veya gerçek TV/araç cihaz testi değildir.
+- HUDA-622 **BLOCKED** — İstenen Android TV üst/alt banner reklamı mevcut AdMob SDK'sıyla uygulanamaz: [Google Mobile Ads SDK](https://developers.google.com/admob/android/sdk) ve [Next-Gen SDK](https://developers.google.com/admob/android/next-gen/sdk) Android TV'yi desteklemiyor. TV reklam çözümü seçilirken [TV reklam ve D-pad kalite ölçütleri](https://developer.android.com/develop/adaptive-apps/quality-guidelines/tv-app-quality) ile gezinme/çekirdek işlevler korunmalı. Gerçek TV uyumlu reklam kaynağı ve onaylı kreatif olmadan sahte reklam yerleşimi yayınlanmayacak.
+- HUDA-623 **DONE** — Play Console → Uygulama imzalama → **Anahtarı yükleyin** SHA-1'i doğrudan kopyalandı; `_mykey/key_store.jks` (`key0`) ile **95:03:F9:77:69:B6:2E:CF:BF:79:3F:FB:99:11:15:A1:47:C1:F1:7F** bire bir eşleşiyor. Eski GitHub Actions `PLAY_UPLOAD_CERT_SHA1` değişkeni yanlıştı; doğru değere güncellendi ve yeniden okunarak doğrulandı. Anahtar sıfırlaması gerekmiyor. Dört imzalı release AAB yerelde başarılı üretildi; her birinin sertifikası SHA-1 ile doğrulandı (`build/local-signed-aab-verification.log`).
+- HUDA-624 **DONE** — Automotive release `lintVitalRelease` ilk imzalı derlemede `CarAppActivity must extend android.app.Activity` hatası verdi. `app-automotive` eski Fragment 1.3.0 getiriyordu; AndroidX Fragment 1.8.5 doğrudan bağımlılıkla sabitlendi. Lint ve dört release AAB build'i başarılı.

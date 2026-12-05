@@ -70,6 +70,7 @@ kotlin {
             implementation(libs.androidx.media3.exoplayer)
             implementation(libs.androidx.media3.common)
             implementation(libs.play.services.cast.framework)
+            implementation(libs.play.services.code.scanner)
             implementation("com.google.android.gms:play-services-wearable:20.0.1")
             implementation(libs.androidx.activity.compose)
             implementation(libs.play.services.ads)

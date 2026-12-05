@@ -31,6 +31,8 @@ import org.ferdidrgn.hudaquran.ui.tv.TvHomeScreen
 import org.ferdidrgn.hudaquran.ui.tv.TvPlayerScreen
 import org.ferdidrgn.hudaquran.widget.LastReadWidgetProvider
 import org.ferdidrgn.hudaquran.widget.QuranFocusWidgetProvider
+import org.ferdidrgn.hudaquran.platform.NearbyLocationPermissionBridge
+import org.ferdidrgn.hudaquran.platform.deliverMemorizationVoicePermissionResult
 
 class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher =
@@ -56,13 +58,13 @@ class MainActivity : ComponentActivity() {
         // there anyway (large-screen compatibility changes flagged by Play Console vitals), and
         // forcing portrait on that much width would waste the extra space instead of just being
         // a no-op, so we don't request it in the first place.
-        if (resources.configuration.smallestScreenWidthDp < 600) {
+        if (!BuildConfig.IS_TV_BUILD && resources.configuration.smallestScreenWidthDp < 600) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
 
         requestNotificationPermissionIfNeeded()
         handleDeepLinkIntent(intent)
-        checkForMandatoryUpdate()
+        if (!BuildConfig.IS_TV_BUILD) checkForMandatoryUpdate()
 
         setContent {
             if (BuildConfig.IS_TV_BUILD) {
@@ -79,8 +81,16 @@ class MainActivity : ComponentActivity() {
         handleDeepLinkIntent(intent)
     }
 
+    @Deprecated("Deprecated in Android")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        NearbyLocationPermissionBridge.deliver(requestCode, grantResults)
+        deliverMemorizationVoicePermissionResult(requestCode, grantResults)
+    }
+
     override fun onResume() {
         super.onResume()
+        if (BuildConfig.IS_TV_BUILD) return
         // Covers a user backgrounding the app mid-update (e.g. to grant Play Store a permission)
         // and coming back without the update flow having finished.
         appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->

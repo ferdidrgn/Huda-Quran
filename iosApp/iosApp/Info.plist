@@ -11,6 +11,8 @@
 	<string>$(REVENUECAT_APPLE_KEY)</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Huda Quran uses your location when you ask to find nearby mosques.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

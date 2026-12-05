@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.ferdidrgn.hudaquran.data.local.QuranCache
 import org.ferdidrgn.hudaquran.data.local.AppLanguage
@@ -37,6 +38,14 @@ import org.ferdidrgn.hudaquran.domain.model.SurahDetail
 import org.ferdidrgn.hudaquran.domain.model.Tafsir
 import org.ferdidrgn.hudaquran.domain.model.Translation
 import org.ferdidrgn.hudaquran.domain.model.ContentSourceBadge
+
+data class RecitationWordTiming(val position: Int, val startMs: Long, val endMs: Long)
+data class RecitationVerseTiming(
+    val verse: Int,
+    val startMs: Long,
+    val endMs: Long,
+    val words: List<RecitationWordTiming>,
+)
 
 @Serializable
 data class DailyAyah(
@@ -373,6 +382,61 @@ class QuranRepository(
         val payload = quranFoundation.chapterAudio(id, chapter)
         return (payload["audio_file"] as? JsonObject)?.get("audio_url")?.jsonPrimitive?.content
             ?: payload["audio_file"]?.jsonPrimitive?.content
+    }
+
+    suspend fun getChapterTimings(reciterIdentifier: String, chapter: Int, playingUrl: String): List<RecitationVerseTiming> {
+        if (!reciterIdentifier.startsWith("qf.chapter.") || chapter !in 1..114) return emptyList()
+        val id = reciterIdentifier.removePrefix("qf.chapter.").toIntOrNull()?.takeIf { it > 0 }
+            ?: return emptyList()
+        val payload = quranFoundation.chapterAudio(id, chapter, segments = true)
+        val audio = payload["audio_file"] as? JsonObject ?: return emptyList()
+        // A fallback reciter or a different recording cannot use these offsets.
+        if ((audio["audio_url"] as? JsonPrimitive)?.content != playingUrl) return emptyList()
+        val timestamps = audio["timestamps"] as? JsonArray ?: return emptyList()
+        return timestamps.mapNotNull { raw ->
+            val entry = raw as? JsonObject ?: return@mapNotNull null
+            val key = (entry["verse_key"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+            if (key.substringBefore(':').toIntOrNull() != chapter) return@mapNotNull null
+            val verse = key.substringAfter(':', "").toIntOrNull()?.takeIf { it in 1..286 }
+                ?: return@mapNotNull null
+            val start = (entry["timestamp_from"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null
+            val end = (entry["timestamp_to"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null
+            if (start < 0 || end <= start) return@mapNotNull null
+            val words = (entry["segments"] as? JsonArray).orEmpty().mapNotNull wordLoop@ { rawSegment ->
+                val segment = rawSegment as? JsonArray ?: return@wordLoop null
+                val position = (segment.getOrNull(0) as? JsonPrimitive)?.intOrNull ?: return@wordLoop null
+                val wordStart = (segment.getOrNull(1) as? JsonPrimitive)?.longOrNull ?: return@wordLoop null
+                val wordEnd = (segment.getOrNull(2) as? JsonPrimitive)?.longOrNull ?: return@wordLoop null
+                if (position <= 0 || wordStart < start || wordEnd > end || wordEnd <= wordStart) return@wordLoop null
+                RecitationWordTiming(position, wordStart, wordEnd)
+            }
+            RecitationVerseTiming(verse, start, end, words)
+        }.distinctBy { it.verse }.sortedBy { it.startMs }
+    }
+
+    /** Positions come from the same provider as the audio segments. Do not tokenize other editions. */
+    suspend fun getChapterWordPage(chapter: Int, page: Int): Map<Int, Map<Int, String>> {
+        val payload = quranFoundation.verses(chapter, page = page, perPage = 50, includeUthmaniWords = true)
+        val verses = payload["verses"] as? JsonArray ?: return emptyMap()
+        return buildMap {
+            for (raw in verses) {
+                val verse = raw as? JsonObject ?: continue
+                val key = (verse["verse_key"] as? JsonPrimitive)?.content ?: continue
+                if (key.substringBefore(':').toIntOrNull() != chapter) continue
+                val number = key.substringAfter(':', "").toIntOrNull() ?: continue
+                val words = verse["words"] as? JsonArray ?: continue
+                put(number, buildMap {
+                    for (rawWord in words) {
+                        val word = rawWord as? JsonObject ?: continue
+                        if ((word["char_type_name"] as? JsonPrimitive)?.content != "word") continue
+                        val position = (word["position"] as? JsonPrimitive)?.intOrNull ?: continue
+                        val text = (word["text_uthmani"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                            ?: continue
+                        if (position > 0) put(position, text)
+                    }
+                })
+            }
+        }
     }
 
     private suspend fun getQuranFoundationAyahAudio(

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -24,11 +25,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -40,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -52,13 +58,18 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import org.ferdidrgn.hudaquran.audio.PlaybackMode
 import org.ferdidrgn.hudaquran.audio.PlaybackStatus
 import org.ferdidrgn.hudaquran.di.AppContainer
+import org.ferdidrgn.hudaquran.data.local.AppLanguage
+import org.ferdidrgn.hudaquran.data.remote.FawazEdition
+import org.ferdidrgn.hudaquran.data.remote.FawazQuranApi
 import org.ferdidrgn.hudaquran.domain.model.Ayah
 import org.ferdidrgn.hudaquran.domain.model.SurahDetail
 import org.ferdidrgn.hudaquran.domain.model.localizedSurahName
@@ -94,6 +105,17 @@ fun SurahDetailScreen(
     var isLoading by remember(surahNumber) { mutableStateOf(true) }
     var loadError by remember(surahNumber) { mutableStateOf(false) }
     var reloadKey by remember(surahNumber) { mutableStateOf(0) }
+    val comparisonApi = remember { FawazQuranApi() }
+    var showComparisonPicker by remember { mutableStateOf(false) }
+    var comparisonCatalog by remember { mutableStateOf<List<FawazEdition>>(emptyList()) }
+    var comparisonCatalogLoading by remember { mutableStateOf(false) }
+    var comparisonCatalogError by remember { mutableStateOf(false) }
+    var comparisonQuery by remember { mutableStateOf("") }
+    var comparisonEdition by remember { mutableStateOf<FawazEdition?>(null) }
+    var comparisonVerses by remember(surahNumber) { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    var comparisonLoading by remember(surahNumber) { mutableStateOf(false) }
+    var comparisonError by remember(surahNumber) { mutableStateOf(false) }
+    var comparisonRetry by remember(surahNumber) { mutableStateOf(0) }
 
     val nowPlaying by playback.nowPlaying.collectAsState()
     val playerState by playback.playerState.collectAsState()
@@ -103,6 +125,42 @@ fun SurahDetailScreen(
     val strings = LocalStrings.current
     val mealColor = translationInk()
     val focusRequester = remember { FocusRequester() }
+    val uriHandler = LocalUriHandler.current
+    val isTurkish = appLanguage == AppLanguage.TURKISH
+    fun comparisonLabel(tr: String, en: String) = if (isTurkish) tr else en
+
+    LaunchedEffect(showComparisonPicker) {
+        if (!showComparisonPicker || comparisonCatalog.isNotEmpty()) return@LaunchedEffect
+        comparisonCatalogLoading = true
+        comparisonCatalogError = false
+        try {
+            comparisonCatalog = comparisonApi.editions()
+            comparisonCatalogError = comparisonCatalog.isEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            comparisonCatalogError = true
+        } finally {
+            comparisonCatalogLoading = false
+        }
+    }
+
+    LaunchedEffect(comparisonEdition, surahNumber, detail, comparisonRetry) {
+        val edition = comparisonEdition ?: return@LaunchedEffect
+        val count = detail?.ayahs?.size ?: return@LaunchedEffect
+        comparisonVerses = emptyMap()
+        comparisonLoading = true
+        comparisonError = false
+        try {
+            comparisonVerses = comparisonApi.chapter(edition, surahNumber, count)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            comparisonError = true
+        } finally {
+            comparisonLoading = false
+        }
+    }
 
     val currentAyah = if (nowPlaying?.mode == PlaybackMode.AYAH_QUEUE) {
         nowPlaying?.queue?.getOrNull(nowPlaying!!.currentIndex)
@@ -161,6 +219,55 @@ fun SurahDetailScreen(
 
     val showBarTitle by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
     val barTitleAlpha by animateFloatAsState(if (showBarTitle || detail == null) 1f else 0f, tween(220), label = "barTitle")
+
+    if (showComparisonPicker) {
+        val matches = comparisonCatalog.filter { edition ->
+            comparisonQuery.isBlank() || edition.author.contains(comparisonQuery, ignoreCase = true) ||
+                edition.language.contains(comparisonQuery, ignoreCase = true)
+        }
+        AlertDialog(
+            onDismissRequest = { showComparisonPicker = false },
+            title = { Text(comparisonLabel("Karşılaştırmalı meal", "Compare translations")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        comparisonLabel(
+                            "Fawaz Quran API koleksiyonundaki çeviriler isteğinle açılır. Bazıları OCR hatası içerebilir; katalog çevirilerin yayım hakkını belirtmez.",
+                            "Translations open on request from the Fawaz Quran API collection. Some may have OCR errors; the catalog does not state each translation's reuse rights.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = comparisonQuery,
+                        onValueChange = { comparisonQuery = it },
+                        label = { Text(comparisonLabel("Dil veya çevirmen ara", "Search language or translator")) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    when {
+                        comparisonCatalogLoading -> CircularProgressIndicator()
+                        comparisonCatalogError -> Text(comparisonLabel("Katalog yüklenemedi. Pencereyi kapatıp yeniden dene.", "Catalog unavailable. Close and retry."))
+                        else -> LazyColumn(Modifier.heightIn(max = 350.dp)) {
+                            itemsIndexed(matches, key = { _, item -> item.id }) { _, item ->
+                                TextButton(
+                                    onClick = {
+                                        comparisonEdition = item
+                                        showComparisonPicker = false
+                                    },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                ) { Text("${item.author} · ${item.language}") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showComparisonPicker = false }) {
+                    Text(comparisonLabel("Kapat", "Close"))
+                }
+            },
+        )
+    }
 
     // Capped at readable-line-width and centered so a wide desktop browser window reads like a
     // book page, not the same phone column stretched full-bleed across the screen. A no-op on
@@ -262,13 +369,50 @@ fun SurahDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     item(key = "surah_header") {
-                        SurahCartouche(
-                            arabicName = loaded.surah.name,
-                            title = localizedSurahName(loaded.surah.number, loaded.surah.englishName, appLanguage),
-                            meaning = loaded.surah.englishNameTranslation,
-                            meta = "${loaded.surah.number}. ${strings.statSurah} · ${loaded.surah.numberOfAyahs} ${strings.ayahWordLower} · " +
-                                if (loaded.surah.revelationType == "Meccan") strings.meccan else strings.medinan,
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SurahCartouche(
+                                arabicName = loaded.surah.name,
+                                title = localizedSurahName(loaded.surah.number, loaded.surah.englishName, appLanguage),
+                                meaning = loaded.surah.englishNameTranslation,
+                                meta = "${loaded.surah.number}. ${strings.statSurah} · ${loaded.surah.numberOfAyahs} ${strings.ayahWordLower} · " +
+                                    if (loaded.surah.revelationType == "Meccan") strings.meccan else strings.medinan,
+                            )
+                            OutlinedButton(
+                                onClick = { showComparisonPicker = true },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            ) { Text(comparisonLabel("Meal karşılaştır", "Compare translations")) }
+                            comparisonEdition?.let { edition ->
+                                Text(edition.attribution, style = MaterialTheme.typography.labelMedium)
+                                if (edition.originalSource.isNotBlank()) {
+                                    Text(
+                                        comparisonLabel("Özgün kaynak: ", "Original source: ") + edition.originalSource,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Text(
+                                    comparisonLabel(
+                                        "Bazı kayıtlar OCR hatası içerebilir. Katalog, çeviri yayım hakkını belirtmez.",
+                                        "Some records may contain OCR errors. The catalog does not state translation reuse rights.",
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                TextButton(onClick = { runCatching { uriHandler.openUri(edition.sourceUrl) } }) {
+                                    Text(comparisonLabel("Fawaz kaynak kaydını aç", "Open Fawaz source record"))
+                                }
+                                when {
+                                    comparisonLoading -> CircularProgressIndicator()
+                                    comparisonError -> TextButton(onClick = { comparisonRetry++ }) {
+                                        Text(comparisonLabel("Karşılaştırmalı meal yüklenemedi · yeniden dene", "Comparison unavailable · retry"))
+                                    }
+                                }
+                                TextButton(onClick = {
+                                    comparisonEdition = null
+                                    comparisonVerses = emptyMap()
+                                }) { Text(comparisonLabel("Karşılaştırmayı kapat", "Close comparison")) }
+                            }
+                        }
                     }
                     itemsIndexed(loaded.ayahs, key = { _, ayah -> ayah.numberInSurah }) { index, ayah ->
                         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -291,6 +435,26 @@ fun SurahDetailScreen(
                                 arabicFontSize = if (wide) 34.sp else 26.sp,
                                 translationFontSize = if (wide) 19.sp else 16.5.sp,
                             )
+                            comparisonVerses[ayah.numberInSurah]?.let { alternate ->
+                                Column(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        comparisonEdition?.attribution.orEmpty(),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                    Text(
+                                        alternate,
+                                        style = MaterialTheme.typography.bodyLarge.copy(
+                                            textDirection = if (comparisonEdition?.direction == "rtl") TextDirection.Rtl else TextDirection.Ltr,
+                                        ),
+                                    )
+                                }
+                            }
                             if (showAds && index == midIndex) AdBannerCard()
                         }
                     }

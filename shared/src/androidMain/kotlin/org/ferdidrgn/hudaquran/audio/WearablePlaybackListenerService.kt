@@ -26,7 +26,40 @@ class WearablePlaybackListenerService : WearableListenerService() {
         when (event.path) {
             STATE_REQUEST_PATH -> sendState(event.sourceNodeId)
             CONTROL_PATH -> handleControl(event)
+            PRAYER_REQUEST_PATH -> sendPrayerTimes(event.sourceNodeId)
             else -> super.onMessageReceived(event)
+        }
+    }
+
+    /** Sends the phone's selected prayer-time provider result only after the watch explicitly asks. */
+    private fun sendPrayerTimes(nodeId: String) {
+        val preferences = AppContainer.preferences
+        val city = preferences.prayerCity
+        val country = preferences.prayerCountry
+        scope.launch {
+            val payload = runCatching {
+                val requestedAt = System.currentTimeMillis()
+                val timings = AppContainer.prayerRepository.getTodayTimings(city, country)
+                JSONObject()
+                    .put("ok", true)
+                    .put("city", city)
+                    .put("country", country)
+                    .put("timeZoneId", timings.timeZoneId)
+                    .put("syncedAtMillis", requestedAt)
+                    .put("prayers", org.json.JSONArray().apply {
+                        timings.prayers.forEach { prayer ->
+                            put(JSONObject().put("name", prayer.label).put("time", prayer.time))
+                        }
+                    })
+            }.getOrElse {
+                Log.w(TAG, "Could not load selected prayer times for Wear OS.", it)
+                JSONObject().put("ok", false)
+            }
+            Wearable.getMessageClient(this@WearablePlaybackListenerService)
+                .sendMessage(nodeId, PRAYER_STATE_PATH, payload.toString().toByteArray(Charsets.UTF_8))
+                .addOnFailureListener { error ->
+                    Log.w(TAG, "Could not send prayer times to Wear OS node.", error)
+                }
         }
     }
 
@@ -103,5 +136,7 @@ class WearablePlaybackListenerService : WearableListenerService() {
         const val CONTROL_PATH = "/huda/audio/control"
         const val STATE_PATH = "/huda/audio/state"
         const val STATE_REQUEST_PATH = "/huda/audio/state-request"
+        const val PRAYER_REQUEST_PATH = "/huda/prayer/times-request"
+        const val PRAYER_STATE_PATH = "/huda/prayer/times-state"
     }
 }

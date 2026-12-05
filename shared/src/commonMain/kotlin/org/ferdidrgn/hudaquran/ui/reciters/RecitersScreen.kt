@@ -1,6 +1,7 @@
 package org.ferdidrgn.hudaquran.ui.reciters
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +48,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import org.ferdidrgn.hudaquran.audio.PlaybackMode
 import org.ferdidrgn.hudaquran.audio.PlaybackStatus
+import org.ferdidrgn.hudaquran.data.local.AppLanguage
 import org.ferdidrgn.hudaquran.di.AppContainer
 import org.ferdidrgn.hudaquran.domain.model.QuranEditions
 import org.ferdidrgn.hudaquran.domain.model.Reciter
@@ -62,6 +67,49 @@ import org.ferdidrgn.hudaquran.ui.localization.Strings
 private const val PREVIEW_SURAH_NUMBER = 1
 private const val PREVIEW_SURAH_NAME = "Al-Faatiha"
 
+private enum class ReciterRecording {
+    ALL,
+    CHAPTER,
+    VERSE;
+
+    fun accepts(reciter: Reciter): Boolean = when (this) {
+        ALL -> true
+        CHAPTER -> !reciter.identifier.startsWith("qf.ayah.")
+        VERSE -> reciter.identifier.startsWith("qf.ayah.")
+    }
+}
+
+private data class RecordingLabels(val all: String, val chapter: String, val verse: String, val empty: String)
+
+private fun recordingLabels(language: AppLanguage): RecordingLabels = when (language) {
+    AppLanguage.TURKISH -> RecordingLabels("Tümü", "Tam sure", "Ayet ayet", "Bu türde erişilebilir kayıt bulunamadı.")
+    AppLanguage.ENGLISH -> RecordingLabels("All", "Whole surah", "Verse by verse", "No recordings of this type are available.")
+    AppLanguage.ARABIC -> RecordingLabels("الكل", "السورة كاملة", "آية آية", "لا توجد تسجيلات متاحة من هذا النوع.")
+    AppLanguage.GERMAN -> RecordingLabels("Alle", "Ganze Sure", "Vers für Vers", "Keine Aufnahmen dieses Typs verfügbar.")
+    AppLanguage.FRENCH -> RecordingLabels("Tous", "Sourate entière", "Verset par verset", "Aucun enregistrement de ce type n’est disponible.")
+    AppLanguage.UZBEK -> RecordingLabels("Hammasi", "To‘liq sura", "Oyatma-oyat", "Bu turdagi yozuvlar mavjud emas.")
+    AppLanguage.KYRGYZ -> RecordingLabels("Баары", "Толук сүрө", "Аят-аят", "Бул түрдөгү жаздыруулар жеткиликсиз.")
+    AppLanguage.TURKMEN -> RecordingLabels("Ählisi", "Doly süre", "Aýat-aýat", "Bu görnüşde ýazgy ýok.")
+}
+
+private fun normalizeReciterSearch(value: String): String = buildString {
+    for (character in value.lowercase()) {
+        when (character) {
+            'ı' -> append('i')
+            'ç' -> append('c')
+            'ğ' -> append('g')
+            'ö' -> append('o')
+            'ş' -> append('s')
+            'ü' -> append('u')
+            'â', 'ā' -> append('a')
+            'î', 'ī' -> append('i')
+            'û', 'ū' -> append('u')
+            '\u0307', '\u0640', in '\u064B'..'\u065F' -> Unit
+            else -> append(if (character.isLetterOrDigit()) character else ' ')
+        }
+    }
+}
+
 @Composable
 fun RecitersScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
     val repository = AppContainer.repository
@@ -72,7 +120,8 @@ fun RecitersScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
     var reciters by remember { mutableStateOf<List<Reciter>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var recording by rememberSaveable { mutableStateOf(ReciterRecording.ALL) }
     var selectedReciter by remember { mutableStateOf(preferences.selectedReciter) }
     var reloadKey by remember { mutableStateOf(0) }
     var unavailableReciters by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -81,7 +130,9 @@ fun RecitersScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
     val playerState by playback.playerState.collectAsState()
     val lastFailure by playback.lastFailure.collectAsState()
     val largeTouchTargets by preferences.largeTouchTargets.collectAsState()
+    val appLanguage by preferences.appLanguage.collectAsState()
     val strings = LocalStrings.current
+    val labels = recordingLabels(appLanguage)
 
     LaunchedEffect(reloadKey) {
         isLoading = true
@@ -95,9 +146,17 @@ fun RecitersScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
         isLoading = false
     }
 
-    val filtered = remember(reciters, query, unavailableReciters) {
-        reciters.filter { it.identifier !in unavailableReciters }.let { available ->
-            if (query.isBlank()) available else available.filter { it.displayName.contains(query, ignoreCase = true) }
+    val searchTerms = remember(query) { normalizeReciterSearch(query).split(' ').filter { it.isNotBlank() } }
+    val filtered = remember(reciters, recording, searchTerms, unavailableReciters) {
+        reciters.filter { reciter ->
+            if (reciter.identifier in unavailableReciters || !recording.accepts(reciter)) {
+                false
+            } else if (searchTerms.isEmpty()) {
+                true
+            } else {
+                val name = normalizeReciterSearch(reciter.displayName)
+                searchTerms.all { name.contains(it) }
+            }
         }
     }
 
@@ -119,7 +178,9 @@ fun RecitersScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
         PageHeader(
             title = strings.reciters,
             motif = PageMotif.SHAMSA,
-            subtitle = if (!isLoading) strings.recitersCountSubtitleTemplate.replace("{n}", reciters.size.toString()) else null,
+            subtitle = if (!isLoading && !loadError) {
+                strings.recitersCountSubtitleTemplate.replace("{n}", filtered.size.toString())
+            } else null,
             onBack = onBack,
         )
         HudaSearchField(
@@ -128,6 +189,24 @@ fun RecitersScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
             placeholder = strings.searchReciterPlaceholder,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).widthIn(max = 640.dp),
         )
+        if (reciters.isNotEmpty()) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    ReciterRecording.ALL to labels.all,
+                    ReciterRecording.CHAPTER to labels.chapter,
+                    ReciterRecording.VERSE to labels.verse,
+                ).forEach { (option, label) ->
+                    FilterChip(
+                        selected = recording == option,
+                        onClick = { recording = option },
+                        label = { Text(label) },
+                    )
+                }
+            }
+        }
 
         when {
             isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -158,9 +237,19 @@ fun RecitersScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                         )
                     }
                 }
+                if (filtered.isEmpty()) {
+                    item(key = "no_reciters") {
+                        Text(
+                            if (searchTerms.isEmpty()) labels.empty
+                            else strings.searchNoResultsTemplate.replace("{query}", query.trim()),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
                 itemsIndexed(filtered, key = { _, reciter -> reciter.identifier }) { index, reciter ->
-                    val isThisPreviewing = (nowPlaying?.mode == PlaybackMode.WHOLE_SURAH ||
-                        (reciter.identifier.startsWith("qf.ayah.") && nowPlaying?.mode == PlaybackMode.AYAH_QUEUE)) &&
+                    val isThisPreviewing = nowPlaying != null &&
                         nowPlaying?.reciterId == reciter.identifier &&
                         nowPlaying?.surahNumber == PREVIEW_SURAH_NUMBER
                     ReciterRow(
@@ -188,12 +277,14 @@ fun RecitersScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                                             PREVIEW_SURAH_NAME,
                                             url,
                                             reciter.identifier,
+                                            persistResume = false,
                                         )
                                     }.onFailure {
                                         unavailableReciters = unavailableReciters + reciter.identifier
                                     }
                                 }
-                            } else if (reciter.identifier.startsWith("qf.ayah.")) {
+                            } else if (reciter.identifier.startsWith("qf.ayah.") ||
+                                !QuranEditions.hasCompleteSurahRecording(reciter.identifier)) {
                                 scope.launch {
                                     runCatching {
                                         repository.getSurahDetail(
@@ -219,6 +310,7 @@ fun RecitersScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                                     PREVIEW_SURAH_NAME,
                                     QuranEditions.surahAudioUrl(PREVIEW_SURAH_NUMBER, reciter.identifier),
                                     reciter.identifier,
+                                    persistResume = false,
                                 )
                             }
                         },

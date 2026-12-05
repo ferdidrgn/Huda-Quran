@@ -16,6 +16,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -25,12 +26,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.ferdidrgn.hudaquran.audio.PlaybackState
+import org.ferdidrgn.hudaquran.audio.PlaybackStatus
+import org.ferdidrgn.hudaquran.audio.offline.OfflineRecitationFile
+import org.ferdidrgn.hudaquran.audio.offline.OFFLINE_FATIHA_RECITER_ID
+import org.ferdidrgn.hudaquran.audio.offline.deleteOfflineRecitation
+import org.ferdidrgn.hudaquran.audio.offline.downloadOfflineRecitation
+import org.ferdidrgn.hudaquran.audio.offline.listOfflineRecitations
+import org.ferdidrgn.hudaquran.audio.offline.offlineRecitationDownloadsSupported
+import org.ferdidrgn.hudaquran.audio.offline.isOfflineRecitationPlaybackBlocked
 import org.ferdidrgn.hudaquran.data.local.OfflineDownloadStatus
 import org.ferdidrgn.hudaquran.data.local.VaktelyaCatalog
 import org.ferdidrgn.hudaquran.data.local.VaktelyaRecording
@@ -52,6 +64,7 @@ fun OfflineContentScreen(
     onBack: () -> Unit,
 ) {
     val strings = LocalStrings.current
+    val uriHandler = LocalUriHandler.current
     val repository = AppContainer.offlineContent
     val scope = rememberCoroutineScope()
     var manifest by remember { mutableStateOf(repository.currentManifest()) }
@@ -59,11 +72,15 @@ fun OfflineContentScreen(
     var running by remember { mutableStateOf(false) }
     var unexpectedError by remember { mutableStateOf<String?>(null) }
     var verifiedRecordings by remember { mutableStateOf<List<VaktelyaRecording>>(emptyList()) }
+    var offlineRecitations by remember { mutableStateOf(listOfflineRecitations()) }
+    var recitationDownloadBusy by remember { mutableStateOf(false) }
+    var recitationError by remember { mutableStateOf<String?>(null) }
     val playerState by AppContainer.audioPlayer.state.collectAsState()
     val selection = remember { repository.selectedResources() }
 
     LaunchedEffect(Unit) {
         verifiedRecordings = VaktelyaCatalog.verifiedRecordings()
+        offlineRecitations = listOfflineRecitations()
     }
 
     fun startDownload() {
@@ -77,6 +94,8 @@ fun OfflineContentScreen(
                     manifest = repository.currentManifest()
                 }
                 currentItem = null
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 unexpectedError = error.message ?: strings.offlineErrorHint
                 manifest = repository.currentManifest()
@@ -216,6 +235,54 @@ fun OfflineContentScreen(
                 )
             }
 
+            OfflineFatihaCard(
+                files = offlineRecitations,
+                busy = recitationDownloadBusy,
+                error = recitationError,
+                supported = offlineRecitationDownloadsSupported,
+                playerState = playerState,
+                onDownload = {
+                    if (!recitationDownloadBusy) {
+                        recitationDownloadBusy = true
+                        recitationError = null
+                        scope.launch {
+                            try {
+                                downloadOfflineRecitation(
+                                    id = "fatiha-alafasy",
+                                    title = "Fâtiha sûresi",
+                                    reciter = "Mişari Raşid el-Afasi",
+                                    sourceUrl = "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/1.mp3",
+                                )
+                                offlineRecitations = listOfflineRecitations()
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Throwable) {
+                                recitationError = error.message ?: "İndirme tamamlanamadı."
+                            } finally {
+                                recitationDownloadBusy = false
+                            }
+                        }
+                    }
+                },
+                onDelete = { file ->
+                    if (playerState.currentUrl == file.playbackUri) AppContainer.playbackManager.stop()
+                    recitationError = if (deleteOfflineRecitation(file.id)) null else "Ses dosyası silinemedi."
+                    offlineRecitations = listOfflineRecitations()
+                },
+                onPlay = { file ->
+                    recitationError = null
+                    val playback = AppContainer.playbackManager
+                    val status = playerState.status.takeIf { playerState.currentUrl == file.playbackUri }
+                    when {
+                        isOfflineRecitationPlaybackBlocked() ->
+                            recitationError = "Cihazda dinlemek için önce Cast bağlantısını kapat."
+                        status == PlaybackStatus.PLAYING -> playback.pause()
+                        status == PlaybackStatus.PAUSED -> playback.resume()
+                        else -> playback.playWholeSurah(1, file.title, file.playbackUri, OFFLINE_FATIHA_RECITER_ID)
+                    }
+                },
+                onSource = { runCatching { uriHandler.openUri("https://alquran.cloud/terms-and-conditions") } },
+            )
             if (verifiedRecordings.isNotEmpty()) {
                 GlassSurface(modifier = Modifier.fillMaxWidth(), ornament = true) {
                     Text("Vaktelya doğrulanmış yerel kayıtları", style = MaterialTheme.typography.titleSmall)
@@ -248,4 +315,66 @@ fun OfflineContentScreen(
         }
         Spacer(Modifier.height(24.dp))
     }
+}
+
+@Composable
+private fun OfflineFatihaCard(
+    files: List<OfflineRecitationFile>,
+    busy: Boolean,
+    error: String?,
+    supported: Boolean,
+    playerState: PlaybackState,
+    onDownload: () -> Unit,
+    onDelete: (OfflineRecitationFile) -> Unit,
+    onPlay: (OfflineRecitationFile) -> Unit,
+    onSource: () -> Unit,
+) {
+    val file = files.firstOrNull { it.id == "fatiha-alafasy" }
+    GlassSurface(modifier = Modifier.fillMaxWidth(), ornament = true) {
+        Text("Çevrimdışı kıraat", style = MaterialTheme.typography.titleMedium)
+        Text("Fâtiha sûresi · Mişari Raşid el-Afasi", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
+        Text(
+            "AlQuranCloud / Islamic Network kaydı. Yaklaşık 1,4 MB. İndirdiğiniz kayıt uygulamanın özel alanında saklanır.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f),
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        TextButton(onClick = onSource) { Text("Kaynak ve kullanım koşulları") }
+        when {
+            !supported -> Text("Ses dosyasını çevrimdışı kaydetme şu anda yalnızca Android’de kullanılabilir.", style = MaterialTheme.typography.bodySmall)
+            busy -> {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                Text("Fâtiha indiriliyor…", style = MaterialTheme.typography.bodySmall)
+            }
+            file == null -> Button(onClick = onDownload, modifier = Modifier.fillMaxWidth()) { Text("Fâtiha’yı çevrimdışı indir") }
+            else -> {
+                val status = playerState.status.takeIf { playerState.currentUrl == file.playbackUri }
+                Text("Cihazda · ${formatAudioSize(file.sizeBytes)}", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Button(
+                        onClick = { onPlay(file) },
+                        enabled = status != PlaybackStatus.LOADING,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(when (status) {
+                            PlaybackStatus.LOADING -> "Yükleniyor…"
+                            PlaybackStatus.PLAYING -> "Duraklat"
+                            PlaybackStatus.PAUSED -> "Devam et"
+                            else -> "Çevrimdışı dinle"
+                        })
+                    }
+                    OutlinedButton(onClick = { onDelete(file) }) { Text("Sil") }
+                }
+                if (status == PlaybackStatus.ERROR) {
+                    Text("Ses kaydı açılamadı.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
+    }
+}
+
+private fun formatAudioSize(bytes: Long): String = when {
+    bytes >= 1_000_000L -> "${bytes / 1_000_000},${bytes / 100_000 % 10} MB"
+    else -> "${(bytes / 1_000L).coerceAtLeast(1)} KB"
 }

@@ -17,10 +17,10 @@ val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
 val ciRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toLongOrNull()
 val versionCodeBatch = ciRunNumber?.let { runNumber ->
     require(runNumber >= 105) { "The corrected Android version-code sequence starts at CI run 105." }
-    val batch = 26L + (runNumber - 105L) * 4L
+    val batch = 421L + (runNumber - 105L) * 4L
     require(batch + 3L <= 2_100_000_000L) { "GITHUB_RUN_NUMBER exceeds Android's supported versionCode range." }
     batch.toInt()
-} ?: 26
+} ?: 421
 val automotiveCiVersionCode = versionCodeBatch + 2
 val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
     !releaseKeystorePassword.isNullOrBlank() &&
@@ -90,8 +90,12 @@ android {
 }
 
 dependencies {
+    implementation(libs.kotlinx.coroutines.core)
     implementation(libs.androidx.car.app)
     implementation(libs.androidx.car.app.automotive)
+    // CarAppActivity extends FragmentActivity. Keep Fragment compatible with the
+    // modern Activity dependency so release lint can resolve that inheritance.
+    implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.media)
     // The AAOS media-only artifact doesn't need phone monetization, Wear Data Layer, or Firebase.
     // Cast UI/provider metadata is not registered; the shared AudioPlayer currently links the Cast
@@ -101,6 +105,7 @@ dependencies {
         exclude(group = "com.google.android.gms", module = "play-services-wearable")
         exclude(group = "com.google.firebase")
         exclude(group = "com.revenuecat.purchases")
+        exclude(group = "com.google.android.gms", module = "play-services-code-scanner")
     }
     // Cast's media transfer backend uses Firebase's small encoder/protobuf utilities. Keep only
     // those required codecs, without pulling AAOS Firebase analytics/messaging/crash reporting.

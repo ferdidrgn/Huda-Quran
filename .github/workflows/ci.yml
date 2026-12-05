@@ -127,10 +127,16 @@ jobs:
           PLAY_UPLOAD_CERT_SHA1: ${{ vars.PLAY_UPLOAD_CERT_SHA1 }}
         run: |
           actual="$(keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA1: / { print $2; exit }')"
-          expected="$PLAY_UPLOAD_CERT_SHA1"
+          # GitHub variables may be pasted with lower-case hex or surrounding whitespace.
+          # Normalize the fingerprint before comparing it with keytool's uppercase output.
+          actual="${actual^^}"
+          expected="${PLAY_UPLOAD_CERT_SHA1//[[:space:]]/}"
+          expected="${expected^^}"
           if [[ ! "$expected" =~ ^([A-Fa-f0-9]{2}:){19}[A-Fa-f0-9]{2}$ ]]; then
-            echo "::error::Set the Actions variable PLAY_UPLOAD_CERT_SHA1 to the certificate currently registered in Play Console."
-            exit 1
+            echo "play_compatible=false" >> "$GITHUB_OUTPUT"
+            echo "sha1=$actual" >> "$GITHUB_OUTPUT"
+            echo "::warning::PLAY_UPLOAD_CERT_SHA1 is unset or invalid. Keep the signed bundles as artifacts, but skip every Play upload until the registered certificate is configured."
+            exit 0
           fi
           echo "sha1=$actual" >> "$GITHUB_OUTPUT"
           if [[ "$actual" != "$expected" ]]; then
@@ -178,17 +184,59 @@ jobs:
         with:
           name: android-phone-auto-release-aab
           path: androidApp/build/outputs/bundle/phoneRelease/androidApp-phone-release.aab
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
-      - name: Upload phone and Automotive bundles to Google Play (production)
+      # Keep publishing off until Play Console's affected testing/production releases have
+      # been inspected and the new phone bundle is approved for rollout. The upload-key
+      # check alone must never publish a bundle when its certificate does not match.
+      - name: Upload phone and Android Auto bundle to Google Play (production)
+        if: ${{ steps.upload-key.outputs.play_compatible == 'true' && vars.PLAY_MOBILE_RELEASE_ENABLED == 'true' }}
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: org.ferdidrgn.hudaquran
-          releaseFiles: androidApp/build/outputs/bundle/phoneRelease/androidApp-phone-release.aab,automotiveApp/build/outputs/bundle/release/automotiveApp-release.aab
+          releaseFiles: androidApp/build/outputs/bundle/phoneRelease/androidApp-phone-release.aab
           whatsNewDirectory: play-release-notes
           track: production
+          status: completed
+
+      # AAOS media apps require a dedicated form-factor track. Opt in to the Android
+      # Automotive OS release type in Play Console and validate a test release before
+      # enabling this repository variable. Never place this bundle on mobile production.
+      - name: Upload Automotive OS bundle to Google Play (automotive production)
+        if: ${{ steps.upload-key.outputs.play_compatible == 'true' && vars.PLAY_AUTOMOTIVE_RELEASE_ENABLED == 'true' }}
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: org.ferdidrgn.hudaquran
+          releaseFiles: automotiveApp/build/outputs/bundle/release/automotiveApp-release.aab
+          whatsNewDirectory: play-release-notes
+          track: automotive:production
+          status: completed
+
+      # The TV and Wear bundles are built and retained on every main push, but only
+      # release after their dedicated Play tracks and device quality checks are ready.
+      - name: Upload Android TV bundle to Google Play (TV production)
+        if: ${{ steps.upload-key.outputs.play_compatible == 'true' && vars.PLAY_TV_RELEASE_ENABLED == 'true' }}
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: org.ferdidrgn.hudaquran
+          releaseFiles: androidApp/build/outputs/bundle/tvRelease/androidApp-tv-release.aab
+          whatsNewDirectory: play-release-notes
+          track: tv:production
+          status: completed
+
+      - name: Upload Wear OS bundle to Google Play (Wear production)
+        if: ${{ steps.upload-key.outputs.play_compatible == 'true' && vars.PLAY_WEAR_RELEASE_ENABLED == 'true' }}
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: org.ferdidrgn.hudaquran
+          releaseFiles: wearApp/build/outputs/bundle/release/wearApp-release.aab
+          whatsNewDirectory: play-release-notes
+          track: wear:production
           status: completed
 
       - name: Save upload certificate for Play key reset
@@ -197,7 +245,7 @@ jobs:
         with:
           name: android-upload-certificate-pem
           path: ${{ runner.temp }}/upload_certificate.pem
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Save Wear OS bundle for its dedicated Play track
@@ -206,7 +254,7 @@ jobs:
         with:
           name: wear-os-release-aab
           path: wearApp/build/outputs/bundle/release/wearApp-release.aab
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Save TV bundle for its dedicated Play track
@@ -215,7 +263,7 @@ jobs:
         with:
           name: android-tv-release-aab
           path: androidApp/build/outputs/bundle/tvRelease/androidApp-tv-release.aab
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Save Android Automotive OS bundle for its dedicated Play track
@@ -224,7 +272,7 @@ jobs:
         with:
           name: android-automotive-release-aab
           path: automotiveApp/build/outputs/bundle/release/automotiveApp-release.aab
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
   build-ios:

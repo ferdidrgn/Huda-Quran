@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,10 +33,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.ferdidrgn.hudaquran.di.AppContainer
+import org.ferdidrgn.hudaquran.audio.PlaybackStatus
 import org.ferdidrgn.hudaquran.domain.model.EsmaName
 import org.ferdidrgn.hudaquran.domain.model.esmaulHusna
+import org.ferdidrgn.hudaquran.data.local.AppLanguage
 import org.ferdidrgn.hudaquran.data.local.VaktelyaEsmaRecord
 import org.ferdidrgn.hudaquran.data.local.VaktelyaReferenceDataSource
+import org.ferdidrgn.hudaquran.data.local.VaktelyaCatalog
+import hudaquran.shared.generated.resources.Res
 import org.ferdidrgn.hudaquran.ui.components.FilterPill
 import org.ferdidrgn.hudaquran.ui.components.GlassSurface
 import org.ferdidrgn.hudaquran.ui.components.IslamicMotifBackground
@@ -58,7 +63,14 @@ import org.ferdidrgn.hudaquran.ui.theme.LocalArabicFontFamily
 @Composable
 fun EsmaulHusnaScreen(modifier: Modifier = Modifier, onBack: () -> Unit, onOpenDetail: (Int) -> Unit) {
     val strings = LocalStrings.current
+    val language by AppContainer.preferences.appLanguage.collectAsState()
+    val useTurkish = language == AppLanguage.TURKISH
+    fun label(turkish: String, english: String) = if (useTurkish) turkish else english
     val showAds = adsSupported && !AppContainer.preferences.isAdFree()
+    val playback by AppContainer.audioPlayer.state.collectAsState()
+    val uriHandler = LocalUriHandler.current
+    val collectiveAudioUri = Res.getUri(VaktelyaCatalog.esmaLocalResourcePath)
+    val isCollectiveAudioPlaying = playback.currentUrl == collectiveAudioUri && playback.status == PlaybackStatus.PLAYING
     var vaktelyaNames by remember { mutableStateOf<List<VaktelyaEsmaRecord>>(emptyList()) }
     var useVaktelyaCatalog by remember { mutableStateOf(false) }
     var selectedVaktelyaName by remember { mutableStateOf<VaktelyaEsmaRecord?>(null) }
@@ -87,8 +99,30 @@ fun EsmaulHusnaScreen(modifier: Modifier = Modifier, onBack: () -> Unit, onOpenD
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             FilterPill("Huda Quran", !useVaktelyaCatalog, { useVaktelyaCatalog = false })
-            FilterPill("Vaktelya kaynağı", useVaktelyaCatalog, { useVaktelyaCatalog = true })
+            FilterPill(label("Vaktelya kaynağı", "Vaktelya source"), useVaktelyaCatalog, { useVaktelyaCatalog = true })
         }
+
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(onClick = {
+                if (isCollectiveAudioPlaying) AppContainer.audioPlayer.pause()
+                else AppContainer.audioPlayer.play(collectiveAudioUri)
+            }) {
+                Text(if (isCollectiveAudioPlaying) label("99 ismi duraklat", "Pause 99 Names") else label("99 ismi sesli dinle", "Listen to 99 Names"))
+            }
+            TextButton(onClick = {
+                runCatching { uriHandler.openUri("https://commons.wikimedia.org/wiki/File:Asma_Ul_Husna.ogg") }
+            }) { Text(label("Ses kaynağı", "Audio source")) }
+        }
+        Text(
+            label("Toplu Arapça okuma · DBHCorner / Wikimedia Commons · CC0", "Collective Arabic recitation · DBHCorner / Wikimedia Commons · CC0"),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
         if (useVaktelyaCatalog) {
             when {
@@ -96,7 +130,7 @@ fun EsmaulHusnaScreen(modifier: Modifier = Modifier, onBack: () -> Unit, onOpenD
                     androidx.compose.material3.CircularProgressIndicator()
                 }
                 vaktelyaNames.isEmpty() -> Text(
-                    "Vaktelya Esma kataloğu yüklenemedi.",
+                    label("Vaktelya Esma kataloğu yüklenemedi.", "Vaktelya Names catalog could not be loaded."),
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp),
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -114,7 +148,7 @@ fun EsmaulHusnaScreen(modifier: Modifier = Modifier, onBack: () -> Unit, onOpenD
                     }
                     item(span = { GridItemSpan(maxLineSpan) }, key = "vaktelya_source_note") {
                         Text(
-                            "Vaktelya kataloğundaki adlar ve anlamlar kendi kaynak atıflarıyla gösterilir.",
+                            label("Vaktelya kataloğundaki adlar ve anlamlar kendi kaynak atıflarıyla gösterilir.", "Names and meanings from the Vaktelya catalog appear with their source attributions."),
                             modifier = Modifier.padding(8.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -146,7 +180,6 @@ fun EsmaulHusnaScreen(modifier: Modifier = Modifier, onBack: () -> Unit, onOpenD
     }
     }
     selectedVaktelyaName?.let { item ->
-        val uriHandler = LocalUriHandler.current
         AlertDialog(
             onDismissRequest = { selectedVaktelyaName = null },
             title = { Text(item.name) },
@@ -154,14 +187,14 @@ fun EsmaulHusnaScreen(modifier: Modifier = Modifier, onBack: () -> Unit, onOpenD
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (item.arabic.isNotBlank()) Text(item.arabic, fontSize = 30.sp, color = MaterialTheme.colorScheme.primary)
                     Text(item.meaning, modifier = Modifier.padding(top = 12.dp))
-                    Text("Kaynak: ${item.source}", modifier = Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodySmall)
+                    Text(label("Kaynak: ${item.source}", "Source: ${item.source}"), modifier = Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
-                Button(onClick = { runCatching { uriHandler.openUri(item.sourceUrl) } }) { Text("Kaynağı aç") }
+                Button(onClick = { runCatching { uriHandler.openUri(item.sourceUrl) } }) { Text(label("Kaynağı aç", "Open source")) }
             },
             dismissButton = {
-                TextButton(onClick = { selectedVaktelyaName = null }) { Text("Kapat") }
+                TextButton(onClick = { selectedVaktelyaName = null }) { Text(label("Kapat", "Close")) }
             },
         )
     }

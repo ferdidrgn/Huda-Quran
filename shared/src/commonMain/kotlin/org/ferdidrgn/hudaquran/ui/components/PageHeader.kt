@@ -15,6 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.ferdidrgn.hudaquran.platform.Platform
@@ -53,6 +55,7 @@ fun PageHeader(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     title,
+                    modifier = Modifier.semantics { heading() },
                     style = if (isWeb) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 2,

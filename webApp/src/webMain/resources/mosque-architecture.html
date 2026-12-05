@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#080909" />
+  <meta name="description" content="Cami mimarisini erişilebilir, etkileşimli bir 3B modelle keşfet: avlu, mihrap, minber ve minare." />
+  <link rel="icon" type="image/png" href="/app-icon-green.png" />
+  <link rel="stylesheet" href="/content.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Manrope:wght@400;500;600;700;800&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet" />
+  <title>Cami mimarisini keşfet · Huda Quran</title>
+  <style>
+    :root{--stone:#b9a886;--stone-light:#ded2b7;--stone-dark:#6c5c43;--green:#31483c;--gold:#d1a15b;--sky:#19211e}
+    .explorer-main{width:min(calc(100% - 36px),1080px);margin:auto;padding:48px 0 80px}
+    .explorer-main h1{font:500 clamp(42px,7vw,76px)/1 Newsreader,Georgia,serif;letter-spacing:-.04em;margin:12px 0 18px}
+    .explorer-main .lede{max-width:720px;color:var(--muted);font-size:17px}
+    .scene-shell{margin:36px 0 18px;padding:22px;border:1px solid var(--line);background:radial-gradient(ellipse at 50% 30%,#36433a 0,#171b18 48%,#101111 100%);overflow:hidden}
+    .scene-heading{display:flex;justify-content:space-between;gap:16px;align-items:center;color:var(--muted);font-size:12px}
+    .scene-heading strong{color:var(--ink)}
+    .scene-viewport{height:390px;display:grid;place-items:center;perspective:900px;perspective-origin:50% 42%;outline:none;touch-action:pan-y;cursor:grab}
+    .scene-viewport.dragging{cursor:grabbing}
+    .scene-viewport:focus-visible{outline:3px solid var(--gold);outline-offset:-4px}
+    .scene{position:relative;width:440px;height:280px;transform-style:preserve-3d;transform:scale(var(--base-scale,1)) scale(var(--zoom,1)) rotateX(58deg) rotateZ(-35deg) rotateY(var(--yaw,0deg));transition:transform .45s ease}
+    .ground{position:absolute;left:22px;top:8px;width:390px;height:260px;background:linear-gradient(135deg,#62735f,#35443b);border:5px solid #829077;transform:translateZ(-12px);box-shadow:0 25px 40px #0008}
+    .courtyard{position:absolute;left:44px;top:35px;width:248px;height:208px;background:repeating-linear-gradient(45deg,#d2c7aa 0 22px,#b9aa88 22px 24px);border:9px solid #7c735d;transform:translateZ(0);box-shadow:inset 0 0 0 7px #e3d8bd}
+    .hall{position:absolute;left:172px;top:72px;width:192px;height:162px;background:var(--stone);border:5px solid var(--stone-dark);transform:translateZ(16px);box-shadow:inset 0 0 0 8px var(--stone-light)}
+    .hall-roof{position:absolute;left:174px;top:74px;width:188px;height:158px;background:linear-gradient(135deg,#a99670,#d5c59f);border:3px solid #73634a;transform:translateZ(65px);box-shadow:inset 0 0 0 7px #c5b58f}
+    .dome{position:absolute;left:219px;top:90px;width:96px;height:96px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#e6d9b7,#aa9870 68%,#766748);border:4px solid #766748;transform:translateZ(101px) scaleY(.72);box-shadow:0 8px 0 -3px #897957}
+    .dome-cap{position:absolute;left:264px;top:68px;width:6px;height:24px;background:var(--gold);transform:translateZ(122px)}
+    .minaret{position:absolute;left:350px;top:36px;width:24px;height:160px;background:linear-gradient(90deg,#76684f,#d0c09b 50%,#8a7958);border:2px solid #554a38;transform:translateZ(42px)}
+    .minaret:before{content:"";position:absolute;left:-7px;top:39px;width:34px;height:7px;background:#a28d62;box-shadow:0 -3px #dccb9e}
+    .minaret:after{content:"";position:absolute;left:2px;top:-26px;width:14px;height:28px;background:#d6c59a;clip-path:polygon(50% 0,100% 100%,0 100%)}
+    .mihrab{position:absolute;left:318px;top:137px;width:18px;height:42px;background:#55705d;border:3px solid #e0d2ad;transform:translateZ(83px);border-radius:10px 10px 0 0}
+    .mihrab:after{content:"";position:absolute;inset:5px 4px 0;border:1px solid #d9c79d;border-bottom:0;border-radius:8px 8px 0 0}
+    .minbar{position:absolute;left:298px;top:187px;width:35px;height:29px;background:repeating-linear-gradient(0deg,#644f34 0 5px,#b59a68 5px 7px);border:2px solid #59472f;transform:translateZ(91px) skewY(-8deg)}
+    .scene-controls{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+    .scene-controls button{min-width:48px;min-height:48px;padding:8px 14px;border:1px solid #625d51;background:#171a18;color:var(--ink);font:700 14px Manrope, sans-serif;cursor:pointer}
+    .scene-controls button:hover{border-color:var(--gold);color:var(--gold)}
+    .scene-controls button:focus-visible,.content-nav a:focus-visible,.content-button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+    .scene-caption{margin:12px 0 0;text-align:center;color:var(--muted);font-size:13px}
+    .parts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:38px}
+    .part{padding:22px;border:1px solid var(--line);background:var(--surface)}
+    .part h2{font:500 30px Newsreader,Georgia,serif;margin:0 0 8px}
+    .part p{color:var(--muted);margin:0}
+    .model-note{margin-top:24px;padding:18px 20px;border-left:3px solid var(--gold);background:var(--surface);color:var(--muted)}
+    @media(max-width:650px){.explorer-main{padding-top:34px}.scene-shell{padding:14px 8px}.scene-viewport{height:300px;perspective:750px}.scene{--base-scale:.73}.scene-heading{align-items:flex-start;flex-direction:column}.parts{grid-template-columns:1fr}}
+    @media(prefers-reduced-motion:reduce){.scene{transition:none}.scene-shell{scroll-behavior:auto}}
+    .reduced-label{display:none;color:var(--muted);font-size:12px}
+    @media(prefers-reduced-motion:reduce){.reduced-label{display:block}}
+    @media(max-width:430px){.scene{--base-scale:.59}.scene-viewport{height:260px}}
+  </style>
+</head>
+<body>
+  <header class="content-nav">
+    <a class="content-brand" href="/"><img class="content-brand-icon theme-app-icon" src="/app-icon-green.png" alt="" aria-hidden="true" />Huda Quran</a>
+    <nav aria-label="Sayfa gezinmesi"><a href="/">Ana sayfa</a><a href="/?app=1#/mosques">Yakındaki camiler</a><a href="/?app=1">Uygulamayı aç</a></nav>
+  </header>
+  <main class="explorer-main">
+    <p class="eyebrow">Mekânı tanı · erişilebilir 3B model</p>
+    <h1>Cami mimarisini keşfet.</h1>
+    <p class="lede">Modeli döndürerek avluyu, mihrap ve minberi, kubbe ile minareyi incele.</p>
+
+    <section class="scene-shell" aria-labelledby="scene-title">
+      <div class="scene-heading"><strong id="scene-title">Şematik cami modeli</strong><span>Parmağınla sürükle veya ok tuşlarını kullan</span></div>
+      <div class="scene-viewport" id="scene-viewport" tabindex="0" role="group" aria-label="Etkileşimli şematik cami modeli. Yatay sürükleyerek veya ok tuşlarıyla döndür. Artı ve eksi tuşlarıyla yakınlaştır. Home tuşuyla sıfırla.">
+        <div class="scene" id="mosque-scene" aria-hidden="true">
+          <div class="ground"></div><div class="courtyard"></div><div class="hall"></div><div class="hall-roof"></div><div class="dome"></div><div class="dome-cap"></div><div class="minaret"></div><div class="mihrab"></div><div class="minbar"></div>
+        </div>
+      </div>
+      <div class="scene-controls" role="group" aria-label="Model görünümü kontrolleri">
+        <button type="button" data-turn="-30" aria-label="Modeli sola döndür">←</button>
+        <button type="button" id="reset-view">Görünümü sıfırla</button>
+        <button type="button" data-turn="30" aria-label="Modeli sağa döndür">→</button>
+        <button type="button" data-zoom="-10" aria-label="Modeli uzaklaştır">−</button>
+        <button type="button" data-zoom="10" aria-label="Modeli yakınlaştır">+</button>
+      </div>
+      <p class="reduced-label">Hareket azaltma tercihin etkin. Model sabit görünür; düğmelerle alternatif açılara geçebilirsin.</p>
+      <p class="scene-caption" id="view-status" aria-live="polite">Ön görünüm</p>
+    </section>
+
+    <section class="parts" aria-label="Cami mimarisinin bölümleri">
+      <article class="part"><h2>Avlu</h2><p>Avlu, ibadet alanına geçiş sağlayan açık mekândır. Bazı camilerde abdest alanları, gölgelikler veya revaklar avlu çevresinde yer alır.</p></article>
+      <article class="part"><h2>Mihrap</h2><p>Mihrap, kıble yönünü gösteren duvar nişidir. Cemaatin namaz sırasında yöneldiği tarafı işaret eder; modelde ibadet salonunun ön cephesinde gösterilmiştir.</p></article>
+      <article class="part"><h2>Minber</h2><p>Minber, özellikle cuma ve bayram hutbelerinin okunduğu basamaklı kürsüdür. Her camide biçimi ve süslemesi farklı olabilir.</p></article>
+      <article class="part"><h2>Minare ve kubbe</h2><p>Minare, ezanın duyurulmasıyla tarihsel olarak ilişkilidir; kubbe ise pek çok cami geleneğinde örtü ve mekânın simgesel öğesidir. Her iki biçim de bölgeye ve döneme göre değişir.</p></article>
+    </section>
+    <p class="model-note">Bu basitleştirilmiş model ölçülü bir mimari plan değildir. Cami mimarisi dönem, coğrafya ve topluluklara göre çeşitlilik gösterir.</p>
+    <div class="content-links"><a class="content-button" href="/?app=1#/mosques">Yakındaki camileri bul ↗</a><a class="content-button secondary" href="/">Ana sayfaya dön</a></div>
+  </main>
+  <footer class="content-footer"><span>© Huda Quran</span><nav><a href="/privacy.html">Gizlilik</a><a href="/terms.html">Şartlar</a><a href="/">Ana sayfa</a></nav></footer>
+  <script>
+    (() => {
+      const scene = document.getElementById('mosque-scene');
+      const viewport = document.getElementById('scene-viewport');
+      const status = document.getElementById('view-status');
+      let yaw = 0;
+      let zoom = 100;
+      const updateView = (announce = true) => {
+        scene.style.setProperty('--yaw', `${yaw}deg`);
+        scene.style.setProperty('--zoom', zoom / 100);
+        if (announce) {
+          const angle = yaw === 0 ? 'Ön görünüm' : `${yaw}° açı`;
+          status.textContent = `${angle} · %${zoom}`;
+        }
+      };
+      const turn = (degrees) => {
+        yaw = ((yaw + degrees) % 360 + 360) % 360;
+        updateView();
+      };
+      const resize = (change) => {
+        zoom = Math.max(70, Math.min(130, zoom + change));
+        updateView();
+      };
+      const resetView = () => {
+        yaw = 0;
+        zoom = 100;
+        updateView();
+      };
+      document.querySelectorAll('[data-turn]').forEach((button) => {
+        button.addEventListener('click', () => turn(Number(button.dataset.turn)));
+      });
+      document.querySelectorAll('[data-zoom]').forEach((button) => {
+        button.addEventListener('click', () => resize(Number(button.dataset.zoom)));
+      });
+      document.getElementById('reset-view').addEventListener('click', resetView);
+      let drag = null;
+      viewport.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || drag !== null) return;
+        drag = { id: event.pointerId, startX: event.clientX, startYaw: yaw };
+        viewport.setPointerCapture(event.pointerId);
+        viewport.classList.add('dragging');
+      });
+      viewport.addEventListener('pointermove', (event) => {
+        if (drag?.id !== event.pointerId) return;
+        const steps = Math.round((event.clientX - drag.startX) / 15);
+        yaw = ((drag.startYaw + steps * 10) % 360 + 360) % 360;
+        updateView(false);
+      });
+      const endDrag = (event) => {
+        if (drag?.id !== event.pointerId) return;
+        drag = null;
+        viewport.classList.remove('dragging');
+        if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
+        updateView();
+      };
+      viewport.addEventListener('pointerup', endDrag);
+      viewport.addEventListener('pointercancel', endDrag);
+      viewport.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault();
+          turn(event.key === 'ArrowLeft' ? -30 : 30);
+        }
+        if (event.key === '+' || event.key === '-') {
+          event.preventDefault();
+          resize(event.key === '+' ? 10 : -10);
+        }
+        if (event.key === 'Home') {
+          event.preventDefault();
+          resetView();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

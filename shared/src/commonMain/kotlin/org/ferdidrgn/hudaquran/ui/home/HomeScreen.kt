@@ -93,6 +93,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -104,6 +107,7 @@ import org.ferdidrgn.hudaquran.domain.model.DuaContent
 import org.ferdidrgn.hudaquran.domain.model.Hadith
 import org.ferdidrgn.hudaquran.domain.model.duaList
 import org.ferdidrgn.hudaquran.data.repository.nextPrayer
+import org.ferdidrgn.hudaquran.data.repository.zoneOr
 import org.ferdidrgn.hudaquran.di.AppContainer
 import org.ferdidrgn.hudaquran.domain.model.EsmaName
 import org.ferdidrgn.hudaquran.domain.model.PrayerLocations
@@ -216,15 +220,28 @@ fun HomeScreen(
     LaunchedEffect(Unit) {
         runCatching { repository.getReciters() }.onSuccess { reciters = it }
     }
-    LaunchedEffect(city, country) {
-        runCatching {
-            prayerRepository.getTodayTimings(city, country)
+    // Keep the last resolved city zone while a new day is loading; the device may be in another zone.
+    var prayerZone by remember(city, country) { mutableStateOf(TimeZone.currentSystemDefault()) }
+    var prayerDate by remember(city, country) {
+        mutableStateOf(Clock.System.now().toLocalDateTime(prayerZone).date)
+    }
+    LaunchedEffect(city, country, prayerZone) {
+        while (true) {
+            val now = Clock.System.now()
+            prayerDate = now.toLocalDateTime(prayerZone).date
+            delay((60_000L - now.toEpochMilliseconds() % 60_000L).coerceAtLeast(1_000L))
         }
-            .onSuccess { timings ->
-                prayerTimes = timings
-                // Re-plans today's and tomorrow's reminders every time Home opens.
-                ReminderPlanner.reschedule()
-            }
+    }
+    LaunchedEffect(city, country, prayerDate) {
+        prayerTimes = null
+        val timings = runCatching { prayerRepository.getTodayTimings(city, country) }.getOrNull()
+        currentCoroutineContext().ensureActive()
+        if (timings != null) {
+            prayerZone = timings.zoneOr(TimeZone.currentSystemDefault())
+            prayerTimes = timings
+            // Re-plans today's and tomorrow's reminders whenever the city's date changes.
+            ReminderPlanner.reschedule()
+        }
     }
     LaunchedEffect(isLoadingDaily) {
         if (isLoadingDaily) {
@@ -341,13 +358,26 @@ fun HomeScreen(
             }
         }
 
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "prayer_times") {
             StaggeredEntrance(1) {
+                PrayerWidget(prayerTimes, locationDisplayName, onOpenSettings)
+            }
+        }
+
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            StaggeredEntrance(2) {
                 val uriHandler = LocalUriHandler.current
                 Column {
                     SectionHeader(strings.quickActionsTitle)
                     Spacer(Modifier.height(10.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        item {
+                            QuickAction(
+                                Icons.Outlined.School,
+                                strings.readingLessonsTitle,
+                                onClick = { tajwidCourse.firstOrNull()?.id?.let(onOpenLesson) },
+                            )
+                        }
                         item {
                             QuickAction(
                                 Icons.Outlined.Explore,
@@ -400,11 +430,6 @@ fun HomeScreen(
                     }
                 }
             }
-        }
-
-        // Namaz vakitleri. İmsak bu satırın ilk vaktidir; istenen sıra bunun hemen ardından gelir.
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            StaggeredEntrance(2) { PrayerWidget(prayerTimes, locationDisplayName, onOpenSettings) }
         }
 
         item(span = { GridItemSpan(maxLineSpan) }, key = "today_overview") {
@@ -832,11 +857,20 @@ private fun WebHomeContent(
                 ThemeIntroCard(onDismiss = onDismissThemeIntro)
             }
 
+            PrayerWidget(prayerTimes, locationDisplayName, onOpenSettings)
+
             Column {
                 val uriHandler = LocalUriHandler.current
                 SectionHeader(strings.quickActionsTitle)
                 Spacer(Modifier.height(10.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item {
+                        QuickAction(
+                            Icons.Outlined.School,
+                            strings.readingLessonsTitle,
+                            onClick = { tajwidCourse.firstOrNull()?.id?.let(onOpenLesson) },
+                        )
+                    }
                     item {
                         QuickAction(
                             Icons.Outlined.Explore,
@@ -888,8 +922,6 @@ private fun WebHomeContent(
                     }
                 }
             }
-
-            PrayerWidget(prayerTimes, locationDisplayName, onOpenSettings)
 
             FeaturedSurahsSection(
                 popularSurahs = popularSurahs,
@@ -1571,7 +1603,15 @@ private fun PrayerWidget(
             return@GlassSurface
         }
 
-        val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        var currentInstant by remember(prayerTimes) { mutableStateOf(Clock.System.now()) }
+        LaunchedEffect(prayerTimes) {
+            while (true) {
+                val now = Clock.System.now()
+                delay((60_000L - now.toEpochMilliseconds() % 60_000L).coerceAtLeast(1_000L))
+                currentInstant = Clock.System.now()
+            }
+        }
+        val now = currentInstant.toLocalDateTime(prayerTimes.zoneOr(TimeZone.currentSystemDefault()))
         val next = prayerTimes.nextPrayer(now.hour, now.minute)
 
         Column(modifier = Modifier.fillMaxWidth()) {

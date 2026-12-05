@@ -13,6 +13,16 @@
             android:value="false" />
 
         <activity
+            android:name=".WearDhikrActivity"
+            android:exported="true"
+            android:launchMode="singleTop" />
+
+        <activity
+            android:name=".WearPrayerTimesActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault" />
+
+        <activity
             android:name=".WearPlaybackActivity"
             android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault">
@@ -28,6 +38,28 @@
             android:exported="true"
             android:icon="@drawable/ic_wear_quran_tile"
             android:label="@string/wear_quran_tile_label"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".WearDhikrTileService"
+            android:description="@string/wear_dhikr_tile_description"
+            android:exported="true"
+            android:icon="@drawable/ic_wear_quran_tile"
+            android:label="@string/wear_dhikr_title"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".WearPrayerTimesTileService"
+            android:description="@string/wear_prayer_tile_description"
+            android:exported="true"
+            android:icon="@drawable/ic_wear_quran_tile"
+            android:label="@string/wear_prayer_title"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
                 <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />

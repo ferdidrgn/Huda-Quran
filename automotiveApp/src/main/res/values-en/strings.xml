@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Huda Quran</string>
+    <string name="offline_audio_settings_title">Offline audio</string>
+    <string name="offline_audio_settings_intro">Download the Al-Fatiha recitation to this car. Audio downloaded to your phone is not available here.</string>
+    <string name="offline_audio_source">Al-Fatiha · Mishary Rashid Alafasy · AlQuran Cloud</string>
+    <string name="offline_audio_download">Download Al-Fatiha to this car</string>
+    <string name="offline_audio_delete">Delete from this car</string>
+    <string name="offline_audio_downloading">Downloading Al-Fatiha…</string>
+    <string name="offline_audio_ready">Saved on this car · %1$d KB</string>
+    <string name="offline_audio_missing">No audio saved on this car.</string>
+    <string name="offline_audio_error">Download could not finish. Check the connection and try again.</string>
+    <string name="offline_audio_deleted">Al-Fatiha was deleted from this car.</string>
+    <string name="offline_audio_delete_error">Audio file could not be deleted.</string>
+    <string name="offline_audio_source_terms">Source and terms of use</string>
+    <string name="offline_audio_back">Back to car audio</string>
+</resources>

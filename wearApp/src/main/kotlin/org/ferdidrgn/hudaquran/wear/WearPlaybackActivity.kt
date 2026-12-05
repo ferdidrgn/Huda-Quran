@@ -1,5 +1,6 @@
 package org.ferdidrgn.hudaquran.wear
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,6 +83,7 @@ class WearPlaybackActivity : ComponentActivity(), MessageClient.OnMessageReceive
                     onPrevious = { sendControl("previous") },
                     onNext = { sendControl("next") },
                     onSeek = { delta -> sendControl("seek", delta.toString()) },
+                    onOpenDhikr = { startActivity(Intent(this, WearDhikrActivity::class.java)) },
                 )
             }
         }
@@ -209,6 +210,7 @@ private fun WearPlayerScreen(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onSeek: (Long) -> Unit,
+    onOpenDhikr: () -> Unit,
 ) {
     val scrollState = rememberScrollState()
     val focusRequester = androidx.compose.runtime.remember { FocusRequester() }
@@ -315,6 +317,10 @@ private fun WearPlayerScreen(
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
             )
+        }
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = onOpenDhikr) {
+            Text(stringResource(R.string.wear_dhikr_title))
         }
     }
 }

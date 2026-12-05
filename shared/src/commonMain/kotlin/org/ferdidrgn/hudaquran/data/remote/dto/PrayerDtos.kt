@@ -12,6 +12,7 @@ data class PrayerDataDto(
 data class PrayerMetaDto(
     val latitude: Double? = null,
     val longitude: Double? = null,
+    val timezone: String? = null,
 )
 
 @Serializable

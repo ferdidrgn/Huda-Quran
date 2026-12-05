@@ -1,3 +1,16 @@
 <resources>
     <string name="app_name">Hüda Kur’an</string>
+    <string name="offline_audio_settings_title">Çevrimdışı ses</string>
+    <string name="offline_audio_settings_intro">Bu aracın kendi depolamasına Fâtiha kaydını indir. Telefona indirdiğin ses burada bulunmaz.</string>
+    <string name="offline_audio_source">Fâtiha · Mişari Raşid el-Afasi · AlQuran Cloud</string>
+    <string name="offline_audio_download">Fâtiha’yı bu araca indir</string>
+    <string name="offline_audio_delete">Bu araçtan sil</string>
+    <string name="offline_audio_downloading">Fâtiha indiriliyor…</string>
+    <string name="offline_audio_ready">Bu araçta kayıtlı · %1$d KB</string>
+    <string name="offline_audio_missing">Bu araçta kayıtlı ses yok.</string>
+    <string name="offline_audio_error">İndirme tamamlanamadı. Bağlantıyı denetleyip yeniden dene.</string>
+    <string name="offline_audio_deleted">Fâtiha kaydı bu araçtan silindi.</string>
+    <string name="offline_audio_delete_error">Ses dosyası silinemedi.</string>
+    <string name="offline_audio_source_terms">Kaynak ve kullanım koşulları</string>
+    <string name="offline_audio_back">Araç seslerine dön</string>
 </resources>

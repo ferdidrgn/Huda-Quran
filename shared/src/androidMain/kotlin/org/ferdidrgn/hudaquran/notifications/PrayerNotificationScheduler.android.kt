@@ -158,6 +158,7 @@ private fun selectedSoundUri(context: Context, sound: PrayerNotificationSound): 
         PrayerNotificationSound.ADHAN_1 -> "azan_1"
         PrayerNotificationSound.ADHAN_2 -> "azan_2"
         PrayerNotificationSound.ADHAN_3 -> "azan_3"
+        PrayerNotificationSound.ADHAN_COMMONS -> "adhan_commons"
         PrayerNotificationSound.NOTIFICATION_TONE -> "noti_1"
         PrayerNotificationSound.BEEP -> "noti_beep"
         PrayerNotificationSound.DOUBLE_BEEP -> "noti_beep_beep"

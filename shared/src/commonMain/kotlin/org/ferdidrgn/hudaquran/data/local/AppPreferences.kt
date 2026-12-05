@@ -18,7 +18,7 @@ enum class TextSizeOption(val scale: Float) {
     EXTRA_LARGE(1.3f),
 }
 
-enum class PrayerNotificationSound { SILENT, DEFAULT, ADHAN_1, ADHAN_2, ADHAN_3, NOTIFICATION_TONE, BEEP, DOUBLE_BEEP }
+enum class PrayerNotificationSound { SILENT, DEFAULT, ADHAN_1, ADHAN_2, ADHAN_3, NOTIFICATION_TONE, BEEP, DOUBLE_BEEP, ADHAN_COMMONS }
 
 data class LastRead(val surahNumber: Int, val numberInSurah: Int, val surahName: String)
 
@@ -33,7 +33,12 @@ class AppPreferences(private val settings: Settings = createSettings()) {
         private const val KEY_LAST_READ_SURAH = "last_read_surah"
         private const val KEY_LAST_READ_AYAH = "last_read_ayah"
         private const val KEY_LAST_READ_SURAH_NAME = "last_read_surah_name"
+        private const val KEY_WHOLE_SURAH_RESUME_SURAH = "whole_surah_resume_surah"
+        private const val KEY_WHOLE_SURAH_RESUME_RECITER = "whole_surah_resume_reciter"
+        private const val KEY_WHOLE_SURAH_RESUME_URL = "whole_surah_resume_url"
+        private const val KEY_WHOLE_SURAH_RESUME_POSITION = "whole_surah_resume_position_ms"
         private const val KEY_RECITER = "selected_reciter"
+        private const val KEY_RECITATION_SPEED = "recitation_speed"
         private const val KEY_RECITER_BASFAR_MIGRATED = "reciter_basfar_migrated"
         private const val KEY_TRANSLATION = "selected_translation"
         private const val KEY_TAFSIR = "selected_tafsir"
@@ -69,6 +74,7 @@ class AppPreferences(private val settings: Settings = createSettings()) {
         private const val KEY_SURAH_SHOW_TRANSLATION = "surah_show_translation"
         private const val KEY_SURAH_NAME_SOURCE = "surah_name_source"
         private const val KEY_MUSHAF_GESTURE_HINT_SEEN = "mushaf_gesture_hint_seen"
+        private const val KEY_TAJWID_COMPLETED_LESSONS = "tajwid_completed_lessons"
     }
 
     var adsRemovedUntilMillis: Long
@@ -208,6 +214,18 @@ class AppPreferences(private val settings: Settings = createSettings()) {
         }
         set(value) = settings.putString(KEY_RECITER, value)
 
+    private val _recitationSpeed = MutableStateFlow(
+        settings.getString(KEY_RECITATION_SPEED, "1.0").toFloatOrNull()
+            ?.takeIf { it in setOf(0.75f, 1f, 1.25f, 1.5f, 2f) } ?: 1f,
+    )
+    val recitationSpeed: StateFlow<Float> = _recitationSpeed.asStateFlow()
+
+    fun setRecitationSpeed(speed: Float) {
+        require(speed in setOf(0.75f, 1f, 1.25f, 1.5f, 2f))
+        settings.putString(KEY_RECITATION_SPEED, speed.toString())
+        _recitationSpeed.value = speed
+    }
+
     var selectedTranslation: String
         get() = settings.getString(KEY_TRANSLATION, QuranEditions.DEFAULT_TRANSLATION)
         set(value) = settings.putString(KEY_TRANSLATION, value)
@@ -335,6 +353,21 @@ class AppPreferences(private val settings: Settings = createSettings()) {
         _surahNameSource.value = source
     }
 
+    /** Completed lesson ids for the local Quran reading course; stored on-device only. */
+    private val _completedTajwidLessons = MutableStateFlow(
+        settings.getString(KEY_TAJWID_COMPLETED_LESSONS, "")
+            .split(",").map(String::trim).filter(String::isNotBlank).toSet(),
+    )
+    val completedTajwidLessons: StateFlow<Set<String>> = _completedTajwidLessons.asStateFlow()
+
+    fun markTajwidLessonCompleted(id: String) {
+        val normalized = id.trim()
+        if (normalized.isBlank()) return
+        val updated = _completedTajwidLessons.value + normalized
+        _completedTajwidLessons.value = updated
+        settings.putString(KEY_TAJWID_COMPLETED_LESSONS, updated.sorted().joinToString(","))
+    }
+
     /** The one-time "tap an ayah to listen, hold for actions" hint in Mushaf mode has been shown. */
     var mushafGestureHintSeen: Boolean
         get() = settings.getBoolean(KEY_MUSHAF_GESTURE_HINT_SEEN, false)
@@ -425,6 +458,32 @@ class AppPreferences(private val settings: Settings = createSettings()) {
         settings.putString(KEY_LAST_READ_SURAH_NAME, surahName)
         _lastRead.value = LastRead(surahNumber, numberInSurah, surahName)
         recordReadingActivity()
+    }
+
+    /** Returns a saved chapter-audio point only for the exact surah, reciter, and recording. */
+    fun wholeSurahResumePosition(surahNumber: Int, reciterId: String, recordingUrl: String): Long? {
+        val savedSurah = settings.getIntOrNull(KEY_WHOLE_SURAH_RESUME_SURAH) ?: return null
+        val savedReciter = settings.getStringOrNull(KEY_WHOLE_SURAH_RESUME_RECITER) ?: return null
+        val savedUrl = settings.getStringOrNull(KEY_WHOLE_SURAH_RESUME_URL) ?: return null
+        if (savedSurah != surahNumber || savedReciter != reciterId || savedUrl != recordingUrl) return null
+        return settings.getLongOrNull(KEY_WHOLE_SURAH_RESUME_POSITION)?.takeIf { it > 0L }
+    }
+
+    /** Stores one private, on-device chapter-audio position; this does not affect the reading bookmark. */
+    fun saveWholeSurahResumePosition(surahNumber: Int, reciterId: String, recordingUrl: String, positionMs: Long) {
+        if (surahNumber !in 1..114 || reciterId.isBlank() || recordingUrl.isBlank() || positionMs < 0L) return
+        settings.putInt(KEY_WHOLE_SURAH_RESUME_SURAH, surahNumber)
+        settings.putString(KEY_WHOLE_SURAH_RESUME_RECITER, reciterId)
+        settings.putString(KEY_WHOLE_SURAH_RESUME_URL, recordingUrl)
+        settings.putLong(KEY_WHOLE_SURAH_RESUME_POSITION, positionMs)
+    }
+
+    fun clearWholeSurahResumePoint(surahNumber: Int, reciterId: String, recordingUrl: String) {
+        if (wholeSurahResumePosition(surahNumber, reciterId, recordingUrl) == null) return
+        settings.remove(KEY_WHOLE_SURAH_RESUME_SURAH)
+        settings.remove(KEY_WHOLE_SURAH_RESUME_RECITER)
+        settings.remove(KEY_WHOLE_SURAH_RESUME_URL)
+        settings.remove(KEY_WHOLE_SURAH_RESUME_POSITION)
     }
 
     private val _lastMushafPage = MutableStateFlow(settings.getIntOrNull(KEY_LAST_MUSHAF_PAGE))

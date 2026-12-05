@@ -1,5 +1,7 @@
 package org.ferdidrgn.hudaquran.notifications
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.datetime.Clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -11,6 +13,7 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import org.ferdidrgn.hudaquran.data.repository.OccasionCountdown
+import org.ferdidrgn.hudaquran.data.repository.zoneOr
 import org.ferdidrgn.hudaquran.di.AppContainer
 import org.ferdidrgn.hudaquran.domain.model.PrayerTimes
 import org.ferdidrgn.hudaquran.ui.localization.Strings
@@ -33,7 +36,18 @@ private const val OCCASION_REMINDER_TIME = "10:00"
  * Called whenever something relevant changes (app open, settings, location).
  */
 object ReminderPlanner {
+    private val scheduleMutex = Mutex()
+
     suspend fun reschedule() {
+        scheduleMutex.lock()
+        try {
+            rescheduleLocked()
+        } finally {
+            scheduleMutex.unlock()
+        }
+    }
+
+    private suspend fun rescheduleLocked() {
         val preferences = AppContainer.preferences
         val scheduler = PrayerNotificationScheduler()
         if (!preferences.prayerNotificationsEnabled.value) {
@@ -41,11 +55,25 @@ object ReminderPlanner {
             return
         }
         val strings = stringsFor(preferences.appLanguage.value)
-        val zone = TimeZone.currentSystemDefault()
-        val today = Clock.System.now().toLocalDateTime(zone).date
+        val deviceZone = TimeZone.currentSystemDefault()
+        val referenceTime = Clock.System.now()
+        val deviceToday = referenceTime.toLocalDateTime(deviceZone).date
         val repository = AppContainer.prayerRepository
         val city = preferences.prayerCity
         val country = preferences.prayerCountry
+        suspend fun loadTimings(date: LocalDate): PrayerTimes? = try {
+            repository.getTimings(city, country, date)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+
+        // Use an explicit date to resolve the city's zone, then ask for its own calendar day
+        // if the city and device are on different sides of midnight.
+        val firstTimings = loadTimings(deviceToday) ?: return
+        val zone = firstTimings.zoneOr(deviceZone)
+        val today = referenceTime.toLocalDateTime(zone).date
 
         val reminders = mutableListOf<Reminder>()
         for (dayIndex in 0 until DAYS_OF_PRAYERS) {
@@ -53,8 +81,7 @@ object ReminderPlanner {
             // Do not replace a valid alarm plan with a partial or empty plan when the prayer API
             // is temporarily unavailable. Settings changes (including sound selection) call this
             // method too; a transient network error must not silently cancel every reminder.
-            val timings = runCatching { repository.getTimings(city, country, date) }.getOrNull()
-                ?: return
+            val timings = if (date == deviceToday) firstTimings else loadTimings(date) ?: return
             reminders += prayerReminders(
                 timings = timings,
                 date = date,
@@ -66,10 +93,21 @@ object ReminderPlanner {
             )
         }
         if (preferences.occasionRemindersEnabled.value) {
-            val occasions = runCatching { repository.getUpcomingIslamicOccasions(today) }.getOrNull()
-                ?: return
-            reminders += occasionReminders(occasions, strings, zone)
+            val occasions = try {
+                repository.getUpcomingIslamicOccasions(deviceToday)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // A calendar provider failure must not prevent refreshed prayer alarms from
+                // being armed after the user changes city, sound, or lead time.
+                emptyList()
+            }
+            reminders += occasionReminders(occasions, strings, deviceZone)
         }
+
+        if (!preferences.prayerNotificationsEnabled.value ||
+            preferences.prayerCity != city || preferences.prayerCountry != country
+        ) return
 
         val now = Clock.System.now().toEpochMilliseconds()
         scheduler.schedule(

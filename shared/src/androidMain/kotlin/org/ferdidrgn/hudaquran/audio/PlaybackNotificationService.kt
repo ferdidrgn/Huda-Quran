@@ -27,6 +27,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.ferdidrgn.hudaquran.data.local.AppLanguage
 import org.ferdidrgn.hudaquran.data.local.ThemeMode
+import org.ferdidrgn.hudaquran.audio.offline.OfflineRecitationFile
+import org.ferdidrgn.hudaquran.audio.offline.OFFLINE_FATIHA_RECITER_ID
+import org.ferdidrgn.hudaquran.audio.offline.isOfflineRecitationPlaybackBlocked
+import org.ferdidrgn.hudaquran.audio.offline.listOfflineRecitations
 import org.ferdidrgn.hudaquran.di.AppContainer
 import org.ferdidrgn.hudaquran.domain.model.Reciter
 import org.ferdidrgn.hudaquran.domain.model.localizedSurahName
@@ -79,8 +83,10 @@ class PlaybackNotificationService : MediaBrowserServiceCompat() {
         private const val RECITERS_ID = "huda_auto_reciters"
         private const val RECENT_ID = "huda_auto_recent"
         private const val CONTINUE_ID = "huda_auto_continue"
+        private const val OFFLINE_ID = "huda_auto_offline_recitations"
         private const val STATUS_PREFIX = "huda_auto_status:"
         private const val SURAH_PREFIX = "huda_auto_surah:"
+        private const val OFFLINE_MEDIA_PREFIX = "huda_auto_offline_recitation:"
         private const val RECITER_PREFIX = "huda_auto_reciter:"
         private const val LAST_AUDIO_PREFS = "huda_auto_media"
         private const val LAST_AUDIO_SURAH_KEY = "last_surah"
@@ -92,6 +98,20 @@ class PlaybackNotificationService : MediaBrowserServiceCompat() {
         /** How far the real position may drift from the system's own extrapolation before we resync it. */
         private const val POSITION_RESYNC_THRESHOLD_MS = 1500L
 
+        @Volatile
+        private var activeService: PlaybackNotificationService? = null
+
+        /** Refreshes a connected Auto/AAOS browser after the private Fâtiha file changes. */
+        fun notifyOfflineRecitationsChanged() {
+            activeService?.let { service ->
+                service.scope.launch {
+                    service.notifyChildrenChanged(ROOT_ID)
+                    service.notifyChildrenChanged(OFFLINE_ID)
+                    service.notifyChildrenChanged(RECENT_ID)
+                }
+            }
+        }
+
         fun start(context: Context) {
             val intent = Intent(context, PlaybackNotificationService::class.java)
             runCatching { ContextCompat.startForegroundService(context, intent) }
@@ -100,6 +120,7 @@ class PlaybackNotificationService : MediaBrowserServiceCompat() {
 
     override fun onCreate() {
         super.onCreate()
+        activeService = this
         createNotificationChannel()
 
         val playback = AppContainer.playbackManager
@@ -109,7 +130,11 @@ class PlaybackNotificationService : MediaBrowserServiceCompat() {
                     MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS,
             )
             setCallback(object : MediaSessionCompat.Callback() {
-                override fun onPlay() = playback.resume()
+                // A car host can send PLAY before any activity has created a player session.
+                // Resume the saved surah in that case instead of leaving the host inert.
+                override fun onPlay() {
+                    scope.launch { resumeCurrentOrLast() }
+                }
                 override fun onPause() = playback.pause()
                 override fun onStop() = playback.stop()
                 override fun onSeekTo(pos: Long) = playback.seekTo(pos)
@@ -122,6 +147,16 @@ class PlaybackNotificationService : MediaBrowserServiceCompat() {
                     if (!query.isNullOrBlank()) scope.launch { playSearchResult(query) }
                 }
             })
+            setPlaybackState(
+                PlaybackStateCompat.Builder()
+                    .setActions(
+                        PlaybackStateCompat.ACTION_PLAY or
+                            PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or
+                            PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH,
+                    )
+                    .setState(PlaybackStateCompat.STATE_STOPPED, 0L, 0f)
+                    .build(),
+            )
             setSessionActivity(openAppPendingIntent())
             isActive = true
         }
@@ -184,9 +219,15 @@ class PlaybackNotificationService : MediaBrowserServiceCompat() {
         rootHints: Bundle?,
     ): BrowserRoot? {
         val packagesForUid = packageManager.getPackagesForUid(clientUid).orEmpty()
+        // AAOS media hosts vary by OEM. Only grant unknown hosts that hold Android's
+        // signature/privileged media-control permission; regular third-party browsers remain denied.
+        val isTrustedAutomotiveHost = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.checkPermission(android.Manifest.permission.MEDIA_CONTENT_CONTROL, clientPackageName) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
         val isKnownClient = clientPackageName == packageName ||
             clientPackageName == AUTO_PACKAGE ||
-            clientPackageName == ASSISTANT_PACKAGE
+            clientPackageName == ASSISTANT_PACKAGE ||
+            isTrustedAutomotiveHost
         if (!isKnownClient || clientPackageName !in packagesForUid) return null
         return BrowserRoot(ROOT_ID, null)
     }
@@ -230,12 +271,16 @@ class PlaybackNotificationService : MediaBrowserServiceCompat() {
         val language = AppContainer.preferences.appLanguage.value
         return when {
             parentId == ROOT_ID -> buildList {
-                if (hasResumeTarget()) {
-                    add(browseItem(CONTINUE_ID, label(language, "Devam Et", "Continue"), playable = true))
+                val target = currentResumeTarget()
+                if (target != null) {
+                    add(resumeItem(target, language))
                     add(browseItem(RECENT_ID, label(language, "Son Dinlenen", "Recently Played"), browsable = true))
                 }
                 add(browseItem(SURAHS_ID, label(language, "Sureler", "Surahs"), browsable = true))
                 add(browseItem(RECITERS_ID, label(language, "Kıraatçılar", "Reciters"), browsable = true))
+                if (offlineRecitationItems(language).isNotEmpty()) {
+                    add(browseItem(OFFLINE_ID, label(language, "Çevrimdışı kayıtlar", "Offline recordings"), browsable = true))
+                }
             }
             parentId == SURAHS_ID -> surahItems(AppContainer.preferences.selectedReciter, language)
             parentId == RECITERS_ID -> {
@@ -246,9 +291,8 @@ class PlaybackNotificationService : MediaBrowserServiceCompat() {
                     listOf(statusItem(language, "Kıraatçılar yüklenemedi", "Reciters could not be loaded"))
                 }
             }
-            parentId == RECENT_ID -> lastAudioTarget()?.let { target ->
-                surahItems(target.reciterId, language, onlySurahNumber = target.surahNumber)
-            }.orEmpty()
+            parentId == RECENT_ID -> currentResumeTarget()?.let { listOf(resumeItem(it, language, recentlyPlayed = true)) }.orEmpty()
+            parentId == OFFLINE_ID -> offlineRecitationItems(language)
             parentId.startsWith(RECITER_PREFIX) -> {
                 val reciterId = parentId.removePrefix(RECITER_PREFIX)
                 if (loadReciters().any { it.identifier == reciterId }) {
@@ -312,9 +356,47 @@ class PlaybackNotificationService : MediaBrowserServiceCompat() {
         return MediaBrowserCompat.MediaItem(description, flags)
     }
 
+    /** Returns only recordings present in this installation's app-private store. */
+    private fun offlineRecitationItems(language: AppLanguage): List<MediaBrowserCompat.MediaItem> {
+        if (isOfflineRecitationPlaybackBlocked()) return emptyList()
+        return listOfflineRecitations().map { file ->
+            reciterNames[offlineReciterId(file.id)] = file.reciter
+            browseItem(
+                id = offlineMediaId(file.id),
+                title = offlineTitle(file, language),
+                subtitle = label(language, "Çevrimdışı · ${file.reciter}", "Offline · ${file.reciter}"),
+                playable = true,
+            )
+        }
+    }
+
+    private fun offlineMediaId(id: String): String = OFFLINE_MEDIA_PREFIX + id
+
+    private fun offlineReciterId(id: String): String =
+        if (id == "fatiha-alafasy") OFFLINE_FATIHA_RECITER_ID else "huda.offline.recitation:$id"
+
+    private fun offlineTitle(file: OfflineRecitationFile, language: AppLanguage): String = when (file.id) {
+        "fatiha-alafasy" -> label(language, "Fâtiha sûresi", "Surah Al-Fatiha")
+        else -> file.title
+    }
+
+    private fun playOfflineRecitation(id: String) {
+        if (isOfflineRecitationPlaybackBlocked()) return
+        val file = listOfflineRecitations().firstOrNull { offlineMediaId(it.id) == id } ?: return
+        val reciterId = offlineReciterId(file.id)
+        reciterNames[reciterId] = file.reciter
+        AppContainer.playbackManager.playWholeSurah(
+            surahNumber = 1,
+            surahName = offlineTitle(file, AppContainer.preferences.appLanguage.value),
+            url = file.playbackUri,
+            reciterId = reciterId,
+        )
+    }
+
     private suspend fun playFromMediaId(mediaId: String) {
         when {
             mediaId == CONTINUE_ID -> resumeCurrentOrLast()
+            mediaId.startsWith(OFFLINE_MEDIA_PREFIX) -> playOfflineRecitation(mediaId)
             mediaId.startsWith(SURAH_PREFIX) -> {
                 val parts = mediaId.removePrefix(SURAH_PREFIX).split(':', limit = 2)
                 val surahNumber = parts.getOrNull(0)?.toIntOrNull()?.takeIf { it in 1..114 } ?: return
@@ -328,14 +410,30 @@ class PlaybackNotificationService : MediaBrowserServiceCompat() {
 
     private suspend fun resumeCurrentOrLast() {
         val playback = AppContainer.playbackManager
-        if (playback.nowPlaying.value != null) {
-            if (playback.playerState.value.status != PlaybackStatus.PLAYING) playback.resume()
+        val current = playback.nowPlaying.value
+        val status = playback.playerState.value.status
+        if (current?.reciterId == OFFLINE_FATIHA_RECITER_ID &&
+            (isOfflineRecitationPlaybackBlocked() || listOfflineRecitations().none { it.id == "fatiha-alafasy" })
+        ) return
+        if (current != null && status in setOf(PlaybackStatus.PLAYING, PlaybackStatus.PAUSED, PlaybackStatus.LOADING)) {
+            if (status == PlaybackStatus.PAUSED) playback.resume()
             return
         }
 
-        loadReciters()
-        val target = lastAudioTarget() ?: return
-        playSurah(target.surahNumber, target.reciterId, target.resumeAyah)
+        val lastTarget = lastAudioTarget()
+        if (lastTarget?.reciterId == OFFLINE_FATIHA_RECITER_ID) {
+            val offlineId = "fatiha-alafasy"
+            val file = listOfflineRecitations().firstOrNull { it.id == offlineId } ?: return
+            playOfflineRecitation(offlineMediaId(file.id))
+            return
+        }
+
+        val availableReciters = loadReciters()
+        val target = lastTarget ?: return
+        val reciterId = availableReciters.firstOrNull { it.identifier == target.reciterId }?.identifier
+            ?: availableReciters.firstOrNull { it.identifier == AppContainer.preferences.selectedReciter }?.identifier
+            ?: return
+        playSurah(target.surahNumber, reciterId, target.resumeAyah)
     }
 
     private suspend fun playSurah(surahNumber: Int, reciterId: String, resumeAyah: Int = 1) {
@@ -410,8 +508,81 @@ class PlaybackNotificationService : MediaBrowserServiceCompat() {
         return LastAudioTarget(surahNumber, reciterId, resumeAyah)
     }
 
-    private fun hasResumeTarget(): Boolean =
-        AppContainer.playbackManager.nowPlaying.value != null || lastAudioTarget() != null
+    private fun currentResumeTarget(): LastAudioTarget? {
+        val playback = AppContainer.playbackManager
+        val nowPlaying = playback.nowPlaying.value
+        val state = playback.playerState.value
+        if (nowPlaying != null && state.status in setOf(PlaybackStatus.PLAYING, PlaybackStatus.PAUSED, PlaybackStatus.LOADING)) {
+            val resumeAyah = if (nowPlaying.mode == PlaybackMode.AYAH_QUEUE) {
+                nowPlaying.queue.getOrNull(nowPlaying.currentIndex)?.numberInSurah ?: 1
+            } else {
+                1
+            }
+            val current = LastAudioTarget(nowPlaying.surahNumber, nowPlaying.reciterId, resumeAyah)
+            return current.takeIf(::isAvailableOfflineTarget)
+        }
+        return lastAudioTarget()?.takeIf(::isAvailableOfflineTarget)
+    }
+
+    private fun isAvailableOfflineTarget(target: LastAudioTarget): Boolean {
+        if (target.reciterId != OFFLINE_FATIHA_RECITER_ID) return true
+        if (isOfflineRecitationPlaybackBlocked()) return false
+        return listOfflineRecitations().any { it.id == "fatiha-alafasy" }
+    }
+
+    private suspend fun resumeItem(
+        target: LastAudioTarget,
+        language: AppLanguage,
+        recentlyPlayed: Boolean = false,
+    ): MediaBrowserCompat.MediaItem {
+        if (target.reciterId == OFFLINE_FATIHA_RECITER_ID) {
+            val file = listOfflineRecitations().firstOrNull { it.id == "fatiha-alafasy" }
+                ?: return browseItem(CONTINUE_ID, label(language, "Çevrimdışı kayıt yok", "Offline recording unavailable"), playable = false)
+            reciterNames[target.reciterId] = file.reciter
+            val isCompletedSession = AppContainer.playbackManager.playerState.value.status == PlaybackStatus.COMPLETED &&
+                AppContainer.playbackManager.nowPlaying.value?.let {
+                    it.surahNumber == target.surahNumber && it.reciterId == target.reciterId
+                } == true
+            val title = if (recentlyPlayed) {
+                label(language, "Son dinlenen · ${offlineTitle(file, language)}", "Recently played · ${offlineTitle(file, language)}")
+            } else {
+                label(language, "Devam et · ${offlineTitle(file, language)}", "Continue · ${offlineTitle(file, language)}")
+            }
+            val resumeLabel = if (isCompletedSession) {
+                label(language, "Baştan oynat", "Play from the beginning")
+            } else {
+                label(language, "Kayıtlı çevrimdışı ses konumundan devam et", "Resume saved offline audio position")
+            }
+            return browseItem(
+                CONTINUE_ID,
+                title,
+                "${file.reciter} · $resumeLabel",
+                playable = true,
+            )
+        }
+
+        val surah = loadSurahs().firstOrNull { it.number == target.surahNumber }
+        val surahName = surah?.let { localizedSurahName(it.number, it.name, language) }
+            ?: label(language, "Sure ${target.surahNumber}", "Surah ${target.surahNumber}")
+        val availableReciters = loadReciters()
+        val effectiveReciter = availableReciters.firstOrNull { it.identifier == target.reciterId }
+            ?: availableReciters.firstOrNull { it.identifier == AppContainer.preferences.selectedReciter }
+        val reciterName = effectiveReciter?.displayName ?: label(language, "Kıraatçı bulunamadı", "Reciter unavailable")
+        val isCompletedSession = AppContainer.playbackManager.playerState.value.status == PlaybackStatus.COMPLETED &&
+            AppContainer.playbackManager.nowPlaying.value?.let { it.surahNumber == target.surahNumber && it.reciterId == target.reciterId } == true
+        val progressLabel = when {
+            isCompletedSession -> label(language, "Baştan oynat", "Play from the beginning")
+            target.reciterId.startsWith("qf.chapter.") || target.reciterId == OFFLINE_FATIHA_RECITER_ID -> label(language, "Kayıtlı ses konumundan devam et", "Resume saved audio position")
+            target.resumeAyah > 1 -> label(language, "Ayet ${target.resumeAyah} konumundan devam", "Resume from ayah ${target.resumeAyah}")
+            else -> label(language, "Kaldığın yerden devam et", "Continue where you left off")
+        }
+        val title = if (recentlyPlayed) {
+            label(language, "Son dinlenen · $surahName", "Recently played · $surahName")
+        } else {
+            label(language, "Devam et · $surahName", "Continue · $surahName")
+        }
+        return browseItem(CONTINUE_ID, title, "$reciterName · $progressLabel", playable = true)
+    }
 
     private fun rememberLastAudio(nowPlaying: NowPlaying) {
         val resumeAyah = if (nowPlaying.mode == PlaybackMode.AYAH_QUEUE) {
@@ -467,6 +638,7 @@ class PlaybackNotificationService : MediaBrowserServiceCompat() {
 
     override fun onDestroy() {
         scope.cancel()
+        if (activeService === this) activeService = null
         mediaSession?.let { session ->
             // Clear the lock-screen transport state before releasing the session; otherwise some
             // Android System UI versions keep stale controls visible after playback is stopped.
@@ -548,7 +720,8 @@ class PlaybackNotificationService : MediaBrowserServiceCompat() {
         lastReportedSpeed = speed
 
         var actions = PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_PLAY or
-            PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_STOP or PlaybackStateCompat.ACTION_SEEK_TO
+            PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_STOP or PlaybackStateCompat.ACTION_SEEK_TO or
+            PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
         if (nowPlaying.mode == PlaybackMode.AYAH_QUEUE) {
             // A page flow can load the next page when the current in-memory queue is exhausted,
             // so its Next action remains valid even at the current queue boundary.

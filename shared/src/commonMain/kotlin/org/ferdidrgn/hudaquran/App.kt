@@ -93,6 +93,8 @@ import org.ferdidrgn.hudaquran.ui.navigation.syncBrowserUrl
 import org.ferdidrgn.hudaquran.ui.onboarding.OnboardingScreen
 import org.ferdidrgn.hudaquran.ui.offline.OfflineContentScreen
 import org.ferdidrgn.hudaquran.ui.qibla.QiblaScreen
+import org.ferdidrgn.hudaquran.ui.mosques.NearbyMosquesScreen
+import org.ferdidrgn.hudaquran.ui.products.BarcodeProductScreen
 import org.ferdidrgn.hudaquran.ui.reciters.RecitersScreen
 import org.ferdidrgn.hudaquran.ui.games.GameHubScreen
 import org.ferdidrgn.hudaquran.ui.sajda.SajdaAyahsScreen
@@ -143,7 +145,7 @@ private fun isReadingScreen(screen: Screen): Boolean = when (screen) {
     is Screen.SurahDetail, is Screen.SectionDetail, is Screen.AyahTafsir, is Screen.SajdaAyahs,
     is Screen.Settings, is Screen.ReciterPicker, is Screen.TranslationPicker, is Screen.TafsirPicker,
     is Screen.PrayerLocationPicker, is Screen.LanguagePicker, is Screen.TajwidLessonDetail,
-    is Screen.Qibla, is Screen.EsmaulHusnaDetail, is Screen.ZakatCalculator, is Screen.DuaList,
+    is Screen.Qibla, is Screen.NearbyMosques, is Screen.BarcodeProductLookup, is Screen.EsmaulHusnaDetail, is Screen.ZakatCalculator, is Screen.DuaList,
     is Screen.HadithList, is Screen.HadithDetail,
     is Screen.PostPrayerDhikr,
     is Screen.IslamicCalendar,
@@ -512,6 +514,8 @@ private fun AppDestinationContent(
             onOpenOfflineContent = { navigator.navigate(Screen.OfflineContent) },
             onOpenAdditiveGuide = { navigator.navigate(Screen.AdditiveGuide) },
             onOpenEsmaList = { navigator.navigate(Screen.EsmaulHusnaList) },
+            onOpenMosques = { navigator.navigate(Screen.NearbyMosques) },
+            onOpenBarcodeLookup = { navigator.navigate(Screen.BarcodeProductLookup) },
         )
 
         is Screen.ReciterPicker -> RecitersScreen(
@@ -663,6 +667,7 @@ private fun AppDestinationContent(
             lessonId = screen.lessonId,
             modifier = contentModifier,
             onBack = { navigator.back() },
+            onComplete = { AppContainer.preferences.markTajwidLessonCompleted(screen.lessonId) },
         )
 
         is Screen.MushafPage -> MushafPageScreen(
@@ -677,6 +682,16 @@ private fun AppDestinationContent(
         )
 
         is Screen.Qibla -> QiblaScreen(
+            modifier = contentModifier,
+            onBack = { navigator.back() },
+        )
+
+        is Screen.NearbyMosques -> NearbyMosquesScreen(
+            modifier = contentModifier,
+            onBack = { navigator.back() },
+        )
+
+        is Screen.BarcodeProductLookup -> BarcodeProductScreen(
             modifier = contentModifier,
             onBack = { navigator.back() },
         )

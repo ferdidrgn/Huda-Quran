@@ -136,7 +136,9 @@ actual class AudioPlayer actual constructor() {
         progressJob?.cancel()
         progressJob = scope.launch {
             while (true) {
-                _state.value = _state.value.copy(positionMs = player.currentPosition.coerceAtLeast(0L))
+                if (!CastPlaybackController.isCasting()) {
+                    _state.value = _state.value.copy(positionMs = player.currentPosition.coerceAtLeast(0L))
+                }
                 delay(300)
             }
         }

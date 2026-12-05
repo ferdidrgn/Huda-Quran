@@ -26,16 +26,16 @@ val releaseKeystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")
 val releaseKeystorePassword: String? = System.getenv("ANDROID_KEYSTORE_PASSWORD")
 val releaseKeyAlias: String? = System.getenv("ANDROID_KEY_ALIAS")
 val releaseKeyPassword: String? = System.getenv("ANDROID_KEY_PASSWORD")
-// Version code 25 is the last published phone release. Start the next four form-factor
-// bundles at 26; reserve one unique code per form factor on each subsequent CI run.
-// Run 104 used the old, incorrect `runNumber * 4` formula and produced 417–420.
+// Play has already received form-factor bundles 417–420. Reserve four new codes
+// per CI run above that entire batch, including rejected bundles on other tracks.
+// Run 104 used the old `runNumber * 4` formula and produced 417–420.
 val ciRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toLongOrNull()
 val versionCodeBatch = ciRunNumber?.let { runNumber ->
     require(runNumber >= 105) { "The corrected Android version-code sequence starts at CI run 105." }
-    val batch = 26L + (runNumber - 105L) * 4L
+    val batch = 421L + (runNumber - 105L) * 4L
     require(batch + 3L <= 2_100_000_000L) { "GITHUB_RUN_NUMBER exceeds Android's supported versionCode range." }
     batch.toInt()
-} ?: 26
+} ?: 421
 val phoneCiVersionCode = versionCodeBatch
 val tvCiVersionCode = versionCodeBatch + 1
 val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
@@ -162,6 +162,7 @@ configurations.configureEach {
         exclude(group = "com.google.android.gms", module = "play-services-wearable")
         exclude(group = "com.google.firebase")
         exclude(group = "com.revenuecat.purchases")
+        exclude(group = "com.google.android.gms", module = "play-services-code-scanner")
     }
 }
 

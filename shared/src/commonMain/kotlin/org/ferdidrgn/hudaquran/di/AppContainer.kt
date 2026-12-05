@@ -27,9 +27,19 @@ object AppContainer {
     val hadithRepository: HadithRepository by lazy { HadithRepository() }
     val audioPlayer: AudioPlayer by lazy { AudioPlayer() }
     val playbackManager: PlaybackManager by lazy {
-        PlaybackManager(audioPlayer).apply {
+        PlaybackManager(audioPlayer, initialSpeed = preferences.recitationSpeed.value).apply {
+            onSpeedChanged = preferences::setRecitationSpeed
             onSaveProgress = { surahNumber, numberInSurah, surahName ->
                 preferences.saveLastRead(surahNumber, numberInSurah, surahName)
+            }
+            onLoadWholeSurahResume = { surahNumber, reciterId, recordingKey ->
+                preferences.wholeSurahResumePosition(surahNumber, reciterId, recordingKey)
+            }
+            onSaveWholeSurahResume = { surahNumber, reciterId, recordingKey, positionMs ->
+                preferences.saveWholeSurahResumePosition(surahNumber, reciterId, recordingKey, positionMs)
+            }
+            onClearWholeSurahResume = { surahNumber, reciterId, recordingKey ->
+                preferences.clearWholeSurahResumePoint(surahNumber, reciterId, recordingKey)
             }
         }
     }

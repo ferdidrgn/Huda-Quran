@@ -35,6 +35,7 @@
     if (window.location.pathname !== '/' || params.has('app')) document.documentElement.classList.add('app-mode');
   </script>
   <script src="/theme-favicon.js" defer></script>
+  <script src="/product-barcode.js"></script>
 </head>
 <body>
   <main class="web-shell" id="web-shell">
@@ -68,8 +69,12 @@
     </section>
 
     <section class="today-section reveal" aria-labelledby="today-title">
-      <div class="section-heading"><p class="eyebrow">Şimdi burada</p><h2 id="today-title">Bugünün ritmi</h2><p>Konumunu seçtiğinde vakitlerin ve kıble yönün masanda yerini bulur.</p></div>
-      <div class="today-grid"><a class="today-item featured" href="/?app=1#/prayer"><span class="item-kicker">Vakitler</span><strong>Günün akışını keşfet</strong><span class="item-arrow">→</span></a><a class="today-item" href="/?app=1#/qibla"><span class="item-kicker">Yönünü bul</span><strong>Kıble pusulası</strong><span class="item-arrow">↗</span></a><a class="today-item" href="/?app=1#/duas"><span class="item-kicker">Kısa bir mola</span><strong>Dualar ve zikir</strong><span class="item-arrow">↗</span></a></div>
+      <div class="section-heading"><p class="eyebrow">Şimdi burada</p><h2 id="today-title">Bugünün ritmi</h2><p>Namaz vakitlerini ve kıble yönünü gör. İstersen konumuna ya da seçili şehre göre cami ara.</p></div>
+      <div class="today-grid">
+        <a class="today-item featured" href="/?app=1#/prayer"><span class="item-kicker">Vakitler</span><strong>Günün akışını keşfet</strong><span class="item-arrow" aria-hidden="true">→</span></a>
+        <a class="today-item" href="/?app=1#/qibla"><span class="item-kicker">Yönünü bul</span><strong>Kıble pusulası</strong><span class="item-arrow" aria-hidden="true">↗</span></a>
+        <a class="today-item" href="/?app=1#/mosques"><span class="item-kicker">Konum veya şehir</span><strong>Yakındaki camiler</strong><span class="item-arrow" aria-hidden="true">↗</span></a>
+      </div>
     </section>
 
     <section class="library-section reveal" aria-labelledby="library-title">
@@ -79,6 +84,10 @@
         <a href="/reciters" class="library-row"><span class="row-number">02</span><span class="row-title">Kıraat <small>Dinle, takip et, tekrar et</small></span><span class="row-symbol">◌</span><span class="row-arrow">→</span></a>
         <a href="/hadith" class="library-row"><span class="row-number">03</span><span class="row-title">Hadisler <small>Güvenilir kaynaklarda ara</small></span><span class="row-symbol">✦</span><span class="row-arrow">→</span></a>
         <a href="/tafsir" class="library-row"><span class="row-number">04</span><span class="row-title">Meal ve tefsir <small>Anlamı farklı pencerelerden oku</small></span><span class="row-symbol">◒</span><span class="row-arrow">→</span></a>
+        <a href="/?app=1#/lessons" class="library-row"><span class="row-number" aria-hidden="true">05</span><span class="row-title">Kur’an okuma dersleri <small>Elif-Ba, hareke ve okuma örnekleri</small></span><span class="row-symbol" aria-hidden="true">ا</span><span class="row-arrow" aria-hidden="true">→</span></a>
+        <a href="/?app=1#/esma-ul-husna" class="library-row"><span class="row-number" aria-hidden="true">06</span><span class="row-title">Esmâü’l-Hüsnâ <small>99 ismi oku, toplu kaydı dinle</small></span><span class="row-symbol" aria-hidden="true">✧</span><span class="row-arrow" aria-hidden="true">→</span></a>
+        <a href="/?app=1#/duas" class="library-row"><span class="row-number" aria-hidden="true">07</span><span class="row-title">Dualar ve zikir <small>Duaları oku ve favorilerine ekle</small></span><span class="row-symbol" aria-hidden="true">◇</span><span class="row-arrow" aria-hidden="true">→</span></a>
+        <a href="/mosque-architecture.html" class="library-row"><span class="row-number" aria-hidden="true">08</span><span class="row-title">Cami mimarisi <small>3B keşif: avlu, mihrap ve minber</small></span><span class="row-symbol" aria-hidden="true">۞</span><span class="row-arrow" aria-hidden="true">→</span></a>
       </div>
     </section>
 
@@ -101,7 +110,10 @@
       <a href="/?app=1#/tafsir"><strong>Meal ve tefsir</strong><span>Ayetleri farklı diller ve açıklama kaynaklarıyla karşılaştır.</span></a>
       <a href="/?app=1#/reciters"><strong>Kıraat</strong><span>Uygun kıraatçıyı seç, ayetleri takip ederek dinle.</span></a>
       <a href="/?app=1#/prayer"><strong>Namaz vakitleri</strong><span>Şehir seçimine göre vakitleri, hatırlatmaları ve günlük akışı gör.</span></a>
+      <a href="/?app=1#/mosques"><strong>Yakındaki camiler</strong><span>Konumuna veya seçili namaz şehrine göre camileri bul ve haritada aç.</span></a>
       <a href="/?app=1#/duas"><strong>Dualar ve zikir</strong><span>Kaynak bilgili duaları ara, favorile ve paylaş.</span></a>
+      <a href="/?app=1#/lessons"><strong>Kur’an okuma dersleri</strong><span>Elif-Ba, harekeler ve temel okuma örnekleriyle çalış.</span></a>
+      <a href="/?app=1#/esma-ul-husna"><strong>Esmâü’l-Hüsnâ</strong><span>99 ismin anlamlarını oku ve toplu kaydı dinle.</span></a>
     </div>
     <section class="seo-reading-note"><h2>Sakin, erişilebilir ve kaynakları görünür bir okuma deneyimi</h2><p>Huda Quran’ın web yüzü; düşük dikkat yükü, yüksek kontrast, klavye erişimi, mobil uyum ve reduced-motion desteğiyle tasarlanır. Uygulama içindeki kişisel ayarlar cihazda tutulur. İçerik sağlayıcısı, dil bilgisi ve lisans durumu mümkün olduğu ölçüde açıkça gösterilir.</p><p>Android uygulamasını Google Play’den indirerek okuma geçmişini, favorilerini, kıraat ayarlarını ve bildirimlerini telefonunda kullanabilirsin.</p><a class="button button-outline" href="https://play.google.com/store/apps/details?id=org.ferdidrgn.hudaquran" target="_blank" rel="noopener noreferrer">Android uygulamasını indir <span>↗</span></a></section>
     <p class="seo-links"><a href="/privacy.html">Gizlilik politikası</a><a href="/terms.html">Kullanım şartları</a><a href="/">Ana sayfaya dön</a></p>
