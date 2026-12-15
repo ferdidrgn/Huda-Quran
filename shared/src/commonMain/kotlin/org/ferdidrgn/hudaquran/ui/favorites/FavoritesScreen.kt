@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.TextButton
+import kotlinx.coroutines.CancellationException
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material.icons.Icons
@@ -70,6 +72,8 @@ fun FavoritesScreen(modifier: Modifier = Modifier, onOpenSurah: (Int, Int) -> Un
     val duaFavorites by preferences.duaFavorites.collectAsState()
     val esmaFavorites by preferences.esmaFavorites.collectAsState()
     val appLanguage by preferences.appLanguage.collectAsState()
+    val selectedTranslation by preferences.selectedTranslationFlow.collectAsState()
+    val selectedReciter by preferences.selectedReciterFlow.collectAsState()
     val strings = LocalStrings.current
     val nowPlaying by playback.nowPlaying.collectAsState()
     val playerState by playback.playerState.collectAsState()
@@ -84,23 +88,33 @@ fun FavoritesScreen(modifier: Modifier = Modifier, onOpenSurah: (Int, Int) -> Un
     }
     val distinctSurahs = remember(entries) { entries.map { it.surahNumber }.distinct() }
 
-    var detailsCache by remember { mutableStateOf<Map<Int, SurahDetail>>(emptyMap()) }
-    var isLoading by remember { mutableStateOf(false) }
+    var detailsCache by remember(selectedTranslation, selectedReciter) { mutableStateOf<Map<Int, SurahDetail>>(emptyMap()) }
+    var isLoading by remember(selectedTranslation, selectedReciter) { mutableStateOf(true) }
+    var reloadKey by remember { mutableStateOf(0) }
     var selectedSection by remember { mutableStateOf(FavoriteSection.AYAH) }
     var selectedHadithId by remember { mutableStateOf<String?>(null) }
     val hadithRepository = remember { HadithRepository() }
     var hadithDetails by remember { mutableStateOf<Map<String, Hadith>>(emptyMap()) }
 
-    LaunchedEffect(distinctSurahs) {
+    LaunchedEffect(distinctSurahs, selectedTranslation, selectedReciter, reloadKey) {
         val missing = distinctSurahs.filter { it !in detailsCache }
         if (missing.isNotEmpty()) {
             isLoading = true
-            val loaded = missing.mapNotNull { number ->
-                runCatching {
-                    repository.getSurahDetail(number, preferences.selectedTranslation, preferences.selectedReciter)
-                }.getOrNull()
+            try {
+                val loaded = missing.mapNotNull { number ->
+                    try {
+                        repository.getSurahDetail(number, selectedTranslation, selectedReciter)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                detailsCache = detailsCache + loaded.associateBy { it.surah.number }
+            } finally {
+                isLoading = false
             }
-            detailsCache = detailsCache + loaded.associateBy { it.surah.number }
+        } else {
             isLoading = false
         }
     }
@@ -242,7 +256,7 @@ fun FavoritesScreen(modifier: Modifier = Modifier, onOpenSurah: (Int, Int) -> Un
                                                     index,
                                                     entry.surahNumber,
                                                     surahDetail.surah.englishName,
-                                                    preferences.selectedReciter,
+                                                    selectedReciter,
                                                 )
                                             }
                                         },
@@ -271,8 +285,11 @@ fun FavoritesScreen(modifier: Modifier = Modifier, onOpenSurah: (Int, Int) -> Un
                                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                                     )
                                 }
-                            } else {
+                            } else if (isLoading) {
                                 CircularProgressIndicator(modifier = Modifier.padding(top = 8.dp))
+                            } else {
+                                Text(strings.offlineErrorHint, style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { reloadKey++ }) { Text(strings.retry) }
                             }
                     }
                     if (showAds && showListAdAfter(itemIndex, entries.size)) ListAdCard(modifier = Modifier.padding(top = 10.dp))
@@ -295,24 +312,48 @@ private fun FavoriteHadithSection(
     onSelect: (String) -> Unit,
     onBackToList: () -> Unit,
 ) {
+    val strings = LocalStrings.current
+    var loading by remember { mutableStateOf(true) }
+    var retryKey by remember { mutableStateOf(0) }
+
+    // Keep the effect mounted while displaying detail; selecting a card must not cancel its load.
+    LaunchedEffect(favoriteIds, selectedId, retryKey) {
+        loading = true
+        try {
+            val requested = (listOfNotNull(selectedId) + favoriteIds.sorted()).distinct()
+            val loaded = requested.filter { it !in details }.mapNotNull { id ->
+                try {
+                    repository.get(id, "tr")?.let { id to it }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            }.toMap()
+            if (loaded.isNotEmpty()) onDetailsLoaded(loaded)
+        } finally {
+            loading = false
+        }
+    }
+
     if (selectedId != null) {
         val hadith = details[selectedId]
         if (hadith != null) {
             FavoriteHadithDetail(hadith = hadith, onBack = onBackToList)
         } else {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+            Column(Modifier.fillMaxSize()) {
+                PageHeader(title = strings.myFavoritesTitle, onBack = onBackToList, motif = PageMotif.LOTUS)
+                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (loading) {
+                        CircularProgressIndicator()
+                    } else {
+                        Text(strings.offlineErrorHint, textAlign = TextAlign.Center)
+                        TextButton(onClick = { retryKey++ }) { Text(strings.retry) }
+                    }
+                }
             }
         }
         return
-    }
-
-    LaunchedEffect(favoriteIds) {
-        val missing = favoriteIds.filter { it !in details }
-        if (missing.isNotEmpty()) {
-            val loaded = missing.mapNotNull { id -> repository.get(id, "tr")?.let { id to it } }.toMap()
-            if (loaded.isNotEmpty()) onDetailsLoaded(loaded)
-        }
     }
 
     if (favoriteIds.isEmpty()) {

@@ -32,7 +32,7 @@ import org.ferdidrgn.hudaquran.di.AppContainer
 import org.ferdidrgn.hudaquran.domain.model.QuranSectionDetail
 import org.ferdidrgn.hudaquran.domain.model.SectionKind
 import org.ferdidrgn.hudaquran.ui.components.AdBannerCard
-import org.ferdidrgn.hudaquran.ui.components.showFeedAdAfter
+import org.ferdidrgn.hudaquran.ui.components.showReadingAdAfter
 import org.ferdidrgn.hudaquran.ui.components.AyahCard
 import org.ferdidrgn.hudaquran.ui.components.PageHeader
 import org.ferdidrgn.hudaquran.ui.components.SiteFooter
@@ -108,9 +108,8 @@ fun SectionDetailScreen(kind: SectionKind, number: Int, modifier: Modifier = Mod
                             onFavoriteToggle = { preferences.toggleFavorite(ayah.surahNumber, ayah.numberInSurah) },
                             showSurahLabel = true,
                         )
-                        if (showAds && showFeedAdAfter(index, detail!!.ayahs.size)) AdBannerCard()
+                        if (showAds && showReadingAdAfter(index, detail!!.ayahs.size)) AdBannerCard(modifier = Modifier.padding(vertical = 16.dp))
                     }
-                    if (showAds) item { AdBannerCard() }
                     item(key = "site_footer") { SiteFooter() }
                 }
             }

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.currentCompositeKeyHash
@@ -36,9 +37,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import org.ferdidrgn.hudaquran.ads.AdPresentationPolicy
+import org.ferdidrgn.hudaquran.ads.AdAvailability
+import org.ferdidrgn.hudaquran.ads.shouldInsertFeedAd
+import org.ferdidrgn.hudaquran.ads.shouldInsertReadingAd
 import org.ferdidrgn.hudaquran.ads.BannerAdView
 import org.ferdidrgn.hudaquran.ads.NativeAdCard
 import org.ferdidrgn.hudaquran.di.AppContainer
+import org.ferdidrgn.hudaquran.operations.OperationalConfigStore
 import org.ferdidrgn.hudaquran.platform.Platform
 import org.ferdidrgn.hudaquran.platform.currentPlatform
 
@@ -50,7 +56,7 @@ const val LIST_AD_INTERVAL = 10
 val adsSupported: Boolean get() = currentPlatform == Platform.ANDROID
 
 /** Height reserved for a native ad card while it loads, so nothing below it jumps when it fills. */
-private val NATIVE_AD_RESERVED_HEIGHT = 150.dp
+private val NATIVE_AD_RESERVED_HEIGHT = 320.dp
 private val BANNER_RESERVED_HEIGHT = 50.dp
 
 /** A slot still empty after this long gives up and folds away instead of showing a blank card. */
@@ -68,7 +74,10 @@ private enum class AdSlotState { LOADING, LOADED, FAILED }
  */
 @Composable
 fun ListAdCard(modifier: Modifier = Modifier) {
-    if (!adsSupported || AppContainer.preferences.isAdFree()) return
+    val operationalConfig by OperationalConfigStore.state.collectAsState()
+    val mayRequest by AdAvailability.canRequestAds.collectAsState()
+    val adFree by AppContainer.preferences.adFree.collectAsState()
+    if (!adsSupported || !operationalConfig.adsEnabled || operationalConfig.maintenanceEnabled || !mayRequest || adFree || AppContainer.preferences.isAdFree()) return
     val slotKey = "slot_" + currentCompositeKeyHash.toString(36)
     var state by remember(slotKey) { mutableStateOf(AdSlotState.LOADING) }
     LaunchedEffect(slotKey) {
@@ -81,15 +90,17 @@ fun ListAdCard(modifier: Modifier = Modifier) {
         exit = shrinkVertically() + fadeOut(),
     ) {
         GlassSurface(
-            modifier = modifier.fillMaxWidth().heightIn(min = if (state == AdSlotState.LOADED) 0.dp else NATIVE_AD_RESERVED_HEIGHT),
+            modifier = modifier.fillMaxWidth().heightIn(min = NATIVE_AD_RESERVED_HEIGHT),
             contentPadding = PaddingValues(12.dp),
         ) {
             Box {
                 if (state == AdSlotState.LOADING) NativeAdSkeleton()
-                NativeAdCard(
+                if (state != AdSlotState.FAILED) NativeAdCard(
                     slotKey = slotKey,
                     modifier = Modifier.fillMaxWidth(),
-                    onResult = { filled -> state = if (filled) AdSlotState.LOADED else AdSlotState.FAILED },
+                    onResult = { filled ->
+                        if (state != AdSlotState.FAILED) state = if (filled) AdSlotState.LOADED else AdSlotState.FAILED
+                    },
                 )
             }
         }
@@ -106,10 +117,13 @@ fun AdBannerCard(modifier: Modifier = Modifier) {
     ListAdCard(modifier)
 }
 
-/** A small classic banner, for tight spots such as under the audio player controls. */
+/** A classic banner for a dedicated ad section with spacing from playback/navigation controls. */
 @Composable
 fun CompactBannerAd(modifier: Modifier = Modifier) {
-    if (!adsSupported || AppContainer.preferences.isAdFree()) return
+    val operationalConfig by OperationalConfigStore.state.collectAsState()
+    val mayRequest by AdAvailability.canRequestAds.collectAsState()
+    val adFree by AppContainer.preferences.adFree.collectAsState()
+    if (!adsSupported || !operationalConfig.adsEnabled || operationalConfig.maintenanceEnabled || !mayRequest || adFree || AppContainer.preferences.isAdFree()) return
     var state by remember { mutableStateOf(AdSlotState.LOADING) }
     LaunchedEffect(Unit) {
         delay(AD_TIMEOUT_MS)
@@ -120,9 +134,11 @@ fun CompactBannerAd(modifier: Modifier = Modifier) {
             modifier = modifier.fillMaxWidth().heightIn(min = BANNER_RESERVED_HEIGHT + 16.dp),
             contentPadding = PaddingValues(8.dp),
         ) {
-            BannerAdView(
+            if (state != AdSlotState.FAILED) BannerAdView(
                 modifier = Modifier.fillMaxWidth(),
-                onResult = { filled -> state = if (filled) AdSlotState.LOADED else AdSlotState.FAILED },
+                onResult = { filled ->
+                        if (state != AdSlotState.FAILED) state = if (filled) AdSlotState.LOADED else AdSlotState.FAILED
+                    },
             )
         }
     }
@@ -155,18 +171,19 @@ private fun NativeAdSkeleton() {
     }
 }
 
-/**
- * True after every [LIST_AD_INTERVAL]th row — and after the last row of a list too short to ever
- * reach one, so short lists still carry a single ad.
- */
-fun showListAdAfter(index: Int, total: Int): Boolean =
-    (index + 1) % LIST_AD_INTERVAL == 0 || (total < LIST_AD_INTERVAL && index == total - 1)
+fun showReadingAdAfter(index: Int, total: Int): Boolean = shouldInsertReadingAd(index, total)
 
-/**
- * For lists that also end with their own closing ad: true after every [LIST_AD_INTERVAL]th row
- * (never after the last row, the closing ad covers that), and — for a list too short to reach one —
- * once around the middle, so a short list still gets a mid-page ad.
- */
-fun showFeedAdAfter(index: Int, total: Int): Boolean =
-    if (total >= LIST_AD_INTERVAL) (index + 1) % LIST_AD_INTERVAL == 0 && index < total - 1
-    else total > 2 && index == total / 2
+/** Pass a runtime 5/10 setting, or let compact catalogues choose their count-based spacing. */
+fun showListAdAfter(
+    index: Int,
+    total: Int,
+    requestedInterval: Int? = null,
+    denseContent: Boolean = false,
+): Boolean = shouldInsertFeedAd(index, total, requestedInterval ?: AdPresentationPolicy.listAdInterval, denseContent)
+
+fun showFeedAdAfter(
+    index: Int,
+    total: Int,
+    requestedInterval: Int? = null,
+    denseContent: Boolean = false,
+): Boolean = shouldInsertFeedAd(index, total, requestedInterval ?: AdPresentationPolicy.listAdInterval, denseContent)

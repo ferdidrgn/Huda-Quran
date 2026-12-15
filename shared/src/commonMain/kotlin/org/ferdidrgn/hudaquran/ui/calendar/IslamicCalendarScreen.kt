@@ -38,6 +38,7 @@ import org.ferdidrgn.hudaquran.data.local.VaktelyaCalendarSnapshot
 import org.ferdidrgn.hudaquran.data.repository.OccasionCountdown
 import org.ferdidrgn.hudaquran.di.AppContainer
 import org.ferdidrgn.hudaquran.ui.components.AdBannerCard
+import org.ferdidrgn.hudaquran.ui.components.showListAdAfter
 import org.ferdidrgn.hudaquran.ui.components.GlassSurface
 import org.ferdidrgn.hudaquran.ui.components.IslamicMotifBackground
 import org.ferdidrgn.hudaquran.ui.components.PageHeader
@@ -116,17 +117,15 @@ fun IslamicCalendarScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 val showAds = !AppContainer.preferences.isAdFree()
-                val midIndex = occasions.size / 2
                 itemsIndexed(occasions, key = { _, it -> it.occasion.id }) { index, countdown ->
                     StaggeredEntrance(index) {
                         OccasionRow(countdown, strings.islamicDaysRemainingTemplate, isNext = index == 0)
                     }
-                    if (showAds && index == midIndex - 1 && occasions.size > 2) {
+                    if (showAds && showListAdAfter(index, occasions.size)) {
                         Spacer(Modifier.height(10.dp))
                         AdBannerCard()
                     }
                 }
-                if (showAds) item(key = "ad_end") { AdBannerCard() }
                 item(key = "site_footer") { SiteFooter() }
             }
         }

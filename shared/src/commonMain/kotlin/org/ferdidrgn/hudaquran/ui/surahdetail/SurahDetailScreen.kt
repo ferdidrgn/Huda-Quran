@@ -63,6 +63,7 @@ import org.ferdidrgn.hudaquran.domain.model.Ayah
 import org.ferdidrgn.hudaquran.domain.model.SurahDetail
 import org.ferdidrgn.hudaquran.domain.model.localizedSurahName
 import org.ferdidrgn.hudaquran.ui.components.AdBannerCard
+import org.ferdidrgn.hudaquran.ui.components.showReadingAdAfter
 import org.ferdidrgn.hudaquran.ui.components.AyahCard
 import org.ferdidrgn.hudaquran.ui.components.BackButton
 import org.ferdidrgn.hudaquran.ui.components.IlluminatedFrame
@@ -255,7 +256,6 @@ fun SurahDetailScreen(
             else -> {
                 val loaded = detail!!
                 val showAds = !preferences.isAdFree()
-                val midIndex = loaded.ayahs.size / 2
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
@@ -291,10 +291,11 @@ fun SurahDetailScreen(
                                 arabicFontSize = if (wide) 34.sp else 26.sp,
                                 translationFontSize = if (wide) 19.sp else 16.5.sp,
                             )
-                            if (showAds && index == midIndex) AdBannerCard()
+                            if (showAds && showReadingAdAfter(index, loaded.ayahs.size)) {
+                                AdBannerCard(modifier = Modifier.padding(vertical = 16.dp))
+                            }
                         }
                     }
-                    if (showAds) item(key = "ad_end") { AdBannerCard() }
                     item(key = "site_footer") { SiteFooter() }
                 }
             }

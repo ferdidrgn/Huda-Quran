@@ -35,8 +35,9 @@ fun PageHeader(
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val isWeb = currentPlatform == Platform.WEB
+    StaggeredEntrance(index = 0, modifier = modifier) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .padding(
                 start = if (onBack != null) 6.dp else if (isWeb) 24.dp else 16.dp,
@@ -85,4 +86,5 @@ fun PageHeader(
                 .widthIn(max = 420.dp),
         )
     }
+}
 }

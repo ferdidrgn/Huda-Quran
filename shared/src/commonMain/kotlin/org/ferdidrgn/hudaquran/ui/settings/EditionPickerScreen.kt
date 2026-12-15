@@ -214,7 +214,6 @@ fun EditionPickerScreen(
                         }
                         if (showAds && showFeedAdAfter(index, filtered.size)) AdBannerCard(modifier = Modifier.padding(bottom = 8.dp))
                     }
-                    if (showAds) item { AdBannerCard() }
                 }
             }
         }

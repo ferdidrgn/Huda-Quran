@@ -27,6 +27,7 @@ import org.ferdidrgn.hudaquran.di.AppContainer
 import org.ferdidrgn.hudaquran.domain.model.TajwidLesson
 import org.ferdidrgn.hudaquran.domain.model.tajwidCourse
 import org.ferdidrgn.hudaquran.ui.components.AdBannerCard
+import org.ferdidrgn.hudaquran.ui.components.showListAdAfter
 import org.ferdidrgn.hudaquran.ui.components.BackButton
 import org.ferdidrgn.hudaquran.ui.components.GlassSurface
 import org.ferdidrgn.hudaquran.ui.components.IslamicMotifBackground
@@ -40,7 +41,6 @@ import org.ferdidrgn.hudaquran.ui.localization.LocalStrings
 fun TajwidLessonListScreen(modifier: Modifier = Modifier, onBack: () -> Unit, onOpenLesson: (String) -> Unit) {
     val strings = LocalStrings.current
     val showAds = !AppContainer.preferences.isAdFree()
-    val midIndex = tajwidCourse.size / 2
     Box(modifier = modifier.fillMaxSize().screenBackground()) {
         IslamicMotifBackground(
             modifier = Modifier.matchParentSize(),
@@ -60,9 +60,8 @@ fun TajwidLessonListScreen(modifier: Modifier = Modifier, onBack: () -> Unit, on
         ) {
             itemsIndexed(tajwidCourse, key = { _, lesson -> lesson.id }) { index, lesson ->
                 LessonCard(lesson) { onOpenLesson(lesson.id) }
-                if (showAds && index == midIndex) AdBannerCard(modifier = Modifier.padding(top = 4.dp))
+                if (showAds && showListAdAfter(index, tajwidCourse.size)) AdBannerCard(modifier = Modifier.padding(top = 4.dp))
             }
-            if (showAds) item { AdBannerCard() }
             item(key = "site_footer") { SiteFooter() }
         }
     }

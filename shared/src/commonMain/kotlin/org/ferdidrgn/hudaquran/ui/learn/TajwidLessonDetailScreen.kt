@@ -38,6 +38,8 @@ import org.ferdidrgn.hudaquran.di.AppContainer
 import org.ferdidrgn.hudaquran.domain.model.TajwidExample
 import org.ferdidrgn.hudaquran.domain.model.tajwidCourse
 import org.ferdidrgn.hudaquran.ui.components.AdBannerCard
+import org.ferdidrgn.hudaquran.ui.components.showListAdAfter
+import org.ferdidrgn.hudaquran.ads.feedAdInterval
 import org.ferdidrgn.hudaquran.ui.components.BackButton
 import org.ferdidrgn.hudaquran.ui.components.GlassSurface
 import org.ferdidrgn.hudaquran.ui.components.IslamicMotifBackground
@@ -73,24 +75,23 @@ fun TajwidLessonDetailScreen(lessonId: String, modifier: Modifier = Modifier, on
         } else {
             val showAds = !preferences.isAdFree()
             val examples = lesson.examples
-            val midCount = examples.size / 2
+            val adInterval = feedAdInterval(examples.size)
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 160.dp),
                 contentPadding = PaddingValues(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(examples.subList(0, midCount), key = { it.arabic + it.transliteration }) { example ->
-                    ExampleCard(example, strings.pronounceContentDescription) { pronouncer.speak(example.arabic) }
-                }
-                if (showAds) {
-                    item(span = { GridItemSpan(maxLineSpan) }) { AdBannerCard(modifier = Modifier.padding(vertical = 4.dp)) }
-                }
-                items(examples.subList(midCount, examples.size), key = { it.arabic + it.transliteration }) { example ->
-                    ExampleCard(example, strings.pronounceContentDescription) { pronouncer.speak(example.arabic) }
-                }
-                if (showAds) {
-                    item(span = { GridItemSpan(maxLineSpan) }) { AdBannerCard(modifier = Modifier.padding(top = 4.dp)) }
+                examples.chunked(adInterval).forEachIndexed { chunkIndex, chunk ->
+                    items(chunk, key = { it.arabic + it.transliteration }) { example ->
+                        ExampleCard(example, strings.pronounceContentDescription) { pronouncer.speak(example.arabic) }
+                    }
+                    val lastContentIndex = chunkIndex * adInterval + chunk.lastIndex
+                    if (showAds && showListAdAfter(lastContentIndex, examples.size)) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "ad_$lastContentIndex") {
+                            AdBannerCard(modifier = Modifier.padding(vertical = 16.dp))
+                        }
+                    }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }, key = "site_footer") { SiteFooter() }
             }

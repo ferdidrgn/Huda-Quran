@@ -62,6 +62,8 @@ import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.outlined.ViewModule
 import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.Button
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -125,6 +127,7 @@ import org.ferdidrgn.hudaquran.platform.currentPlatform
 import org.ferdidrgn.hudaquran.ui.components.AdBannerCard
 import org.ferdidrgn.hudaquran.ui.components.GlassSurface
 import org.ferdidrgn.hudaquran.ui.components.pressScale
+import org.ferdidrgn.hudaquran.ui.components.IlluminatedHeroBackdrop
 import org.ferdidrgn.hudaquran.ui.components.IslamicMotifBackground
 import org.ferdidrgn.hudaquran.ui.components.ListAdCard
 import org.ferdidrgn.hudaquran.ui.components.SectionHeader
@@ -181,6 +184,8 @@ fun HomeScreen(
 
     var surahs by remember { mutableStateOf<List<Surah>>(emptyList()) }
     var reciters by remember { mutableStateOf<List<Reciter>>(emptyList()) }
+    var recitersLoading by remember { mutableStateOf(true) }
+    var recitersReloadKey by remember { mutableStateOf(0) }
     // Shown once, to people who installed before the theme step existed in onboarding.
     var showThemeIntro by remember { mutableStateOf(!preferences.themeIntroSeen) }
     var dailyAyah by remember { mutableStateOf<DailyAyah?>(null) }
@@ -188,6 +193,9 @@ fun HomeScreen(
     var shareDaily by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf(false) }
     var prayerTimes by remember { mutableStateOf<PrayerTimes?>(null) }
+    var prayerDataLocation by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var prayerLoading by remember { mutableStateOf(true) }
+    var prayerReloadKey by remember { mutableStateOf(0) }
     var meta by remember { mutableStateOf<QuranMeta?>(null) }
     var surahReloadKey by remember { mutableStateOf(0) }
     var dailyHadith by remember { mutableStateOf<Hadith?>(null) }
@@ -204,32 +212,53 @@ fun HomeScreen(
         PrayerLocations.all.firstOrNull { it.city == city && it.country == country }
             ?.displayName ?: "$city, $country"
 
+    val displayedPrayerTimes = prayerTimes.takeIf { prayerDataLocation == (city to country) }
     LaunchedEffect(Unit) {
-        meta = runCatching { repository.getMeta() }.getOrNull()
+        runCatching { repository.getMeta() }
+            .onSuccess { meta = it }
+            .onFailure { if (it is CancellationException) throw it }
     }
     LaunchedEffect(surahReloadKey) {
         loadError = false
         runCatching { repository.getSurahList() }
-            .onSuccess { surahs = it }
-            .onFailure { loadError = true }
+            .onSuccess { if (it.isNotEmpty()) surahs = it else loadError = true }
+            .onFailure { if (it is CancellationException) throw it; loadError = true }
     }
-    LaunchedEffect(Unit) {
-        runCatching { repository.getReciters() }.onSuccess { reciters = it }
-    }
-    LaunchedEffect(city, country) {
-        runCatching {
-            prayerRepository.getTodayTimings(city, country)
+    LaunchedEffect(recitersReloadKey) {
+        recitersLoading = true
+        try {
+            withTimeoutOrNull(25_000L) { repository.getReciters(forceRefresh = recitersReloadKey > 0) }
+                ?.takeIf { it.isNotEmpty() }?.let { reciters = it }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Keep a previously loaded catalogue available during a failed refresh.
+        } finally {
+            recitersLoading = false
         }
-            .onSuccess { timings ->
+    }
+    LaunchedEffect(city, country, prayerReloadKey) {
+        prayerLoading = true
+        try {
+            withTimeoutOrNull(25_000L) { prayerRepository.getTodayTimings(city, country) }?.let { timings ->
                 prayerTimes = timings
-                // Re-plans today's and tomorrow's reminders every time Home opens.
+                prayerDataLocation = city to country
+                // Reminder failures must not turn successfully loaded prayer times into an error.
                 ReminderPlanner.reschedule()
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Keep the same location's last successful data; never label another city's times as current.
+        } finally {
+            prayerLoading = false
+        }
     }
     LaunchedEffect(isLoadingDaily) {
         if (isLoadingDaily) {
-            runCatching { repository.getDailyAyah(preferences.selectedTranslation) }
-                .onSuccess { dailyAyah = it }
+            runCatching { withTimeoutOrNull(25_000L) { repository.getDailyAyah(preferences.selectedTranslation) } }
+                .onSuccess { if (it != null) dailyAyah = it }
+                .onFailure { if (it is CancellationException) throw it }
             isLoadingDaily = false
         }
     }
@@ -238,12 +267,13 @@ fun HomeScreen(
         val dayIndex = (Clock.System.now().toEpochMilliseconds() / 86_400_000L).toInt()
         val dua = duaList.getOrNull(((dayIndex % duaList.size) + duaList.size) % duaList.size)
         dailyDua = dua?.let { DuaContent(it, source = "Huda Quran seçkisi") }
-        dailyHadith = runCatching {
+        runCatching {
             val categoryId = hadithRepository.categories("tr").firstOrNull()?.id ?: return@runCatching null
             val summary = hadithRepository.list("tr", categoryId, page = 1, perPage = 1).items.firstOrNull()
                 ?: return@runCatching null
             hadithRepository.get(summary.id, "tr")
-        }.getOrNull()
+        }.onSuccess { if (it != null) dailyHadith = it }
+            .onFailure { if (it is CancellationException) throw it }
         isLoadingTodayContent = false
     }
 
@@ -261,7 +291,9 @@ fun HomeScreen(
             popularSurahs = popularSurahs,
             surahLoadError = loadError,
             onRetrySurahs = { surahReloadKey++ },
-            prayerTimes = prayerTimes,
+            prayerTimes = displayedPrayerTimes,
+            prayerLoading = prayerLoading,
+            onRetryPrayer = { prayerReloadKey++ },
             appLanguage = appLanguage,
             lastRead = lastRead,
             lastMushafPage = lastMushafPage,
@@ -404,7 +436,7 @@ fun HomeScreen(
 
         // Namaz vakitleri. İmsak bu satırın ilk vaktidir; istenen sıra bunun hemen ardından gelir.
         item(span = { GridItemSpan(maxLineSpan) }) {
-            StaggeredEntrance(2) { PrayerWidget(prayerTimes, locationDisplayName, onOpenSettings) }
+            StaggeredEntrance(2) { PrayerWidget(displayedPrayerTimes, locationDisplayName, onOpenSettings, prayerLoading) { prayerReloadKey++ } }
         }
 
         item(span = { GridItemSpan(maxLineSpan) }, key = "today_overview") {
@@ -618,10 +650,15 @@ fun HomeScreen(
                             Modifier.fillMaxWidth().padding(16.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.dp
-                            )
+                            if (recitersLoading) {
+                                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                            } else {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(strings.serverUnreachable, style = MaterialTheme.typography.bodyMedium)
+                                    Spacer(Modifier.height(8.dp))
+                                    Button(onClick = { recitersReloadKey++ }) { Text(strings.retry) }
+                                }
+                            }
                         }
                     } else {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -634,11 +671,6 @@ fun HomeScreen(
             }
         }
 
-        if (!preferences.isAdFree()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                AdBannerCard()
-            }
-        }
         item(span = { GridItemSpan(maxLineSpan) }, key = "site_footer") { SiteFooter() }
     }
 }
@@ -656,6 +688,8 @@ private fun HomeHero(
     onCta: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val reducedMotion by AppContainer.preferences.reducedMotion.collectAsState()
+    val ctaInteraction = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -665,10 +699,26 @@ private fun HomeHero(
     ) {
         ShamsaRosette(
             color = scheme.primary.copy(alpha = 0.5f),
+            animate = !reducedMotion,
             modifier = Modifier.align(Alignment.TopEnd).offset(x = 78.dp, y = (-36).dp)
                 .size(250.dp),
         )
-        Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 26.dp)) {
+        // Keep the animated shamsa while protecting the text from its decorative strokes.
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.horizontalGradient(
+                    0f to scheme.surfaceVariant,
+                    0.64f to scheme.surfaceVariant.copy(alpha = 0.96f),
+                    1f to scheme.surface.copy(alpha = 0.25f),
+                ),
+            ),
+        )
+        IlluminatedHeroBackdrop(
+            color = scheme.primary,
+            reducedMotion = reducedMotion,
+            modifier = Modifier.matchParentSize(),
+        )
+        Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp)) {
             Text(
                 greeting,
                 style = MaterialTheme.typography.headlineMedium,
@@ -679,7 +729,7 @@ private fun HomeHero(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurface.copy(alpha = 0.78f),
-                modifier = Modifier.fillMaxWidth(0.72f),
+                modifier = Modifier.fillMaxWidth(),
             )
             if (streakText != null) {
                 Spacer(Modifier.height(12.dp))
@@ -688,6 +738,8 @@ private fun HomeHero(
             Spacer(Modifier.height(22.dp))
             Button(
                 onClick = onCta,
+                interactionSource = ctaInteraction,
+                modifier = if (reducedMotion) Modifier else Modifier.pressScale(ctaInteraction),
                 shape = RoundedCornerShape(50),
                 contentPadding = PaddingValues(horizontal = 22.dp, vertical = 14.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -728,7 +780,7 @@ private fun ArtisticQuickActionCard(icon: ImageVector, label: String, onClick: (
                 label,
                 style = MaterialTheme.typography.labelMedium,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -763,6 +815,8 @@ private fun WebHomeContent(
     surahLoadError: Boolean,
     onRetrySurahs: () -> Unit,
     prayerTimes: PrayerTimes?,
+    prayerLoading: Boolean,
+    onRetryPrayer: () -> Unit,
     appLanguage: AppLanguage,
     lastRead: LastRead?,
     lastMushafPage: Int?,
@@ -889,7 +943,7 @@ private fun WebHomeContent(
                 }
             }
 
-            PrayerWidget(prayerTimes, locationDisplayName, onOpenSettings)
+            PrayerWidget(prayerTimes, locationDisplayName, onOpenSettings, prayerLoading, onRetryPrayer)
 
             FeaturedSurahsSection(
                 popularSurahs = popularSurahs,
@@ -1457,6 +1511,8 @@ private fun WebHomeHero(
     onLocationClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val reducedMotion by AppContainer.preferences.reducedMotion.collectAsState()
+    val ctaInteraction = remember { MutableInteractionSource() }
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
@@ -1464,10 +1520,16 @@ private fun WebHomeHero(
             .background(Brush.linearGradient(listOf(scheme.surfaceVariant, scheme.surface)))
             .border(1.dp, scheme.primary.copy(alpha = 0.16f), RoundedCornerShape(32.dp)),
     ) {
+        IlluminatedHeroBackdrop(
+            color = scheme.primary,
+            reducedMotion = reducedMotion,
+            modifier = Modifier.matchParentSize(),
+        )
         val showRosette = maxWidth > 720.dp
         if (showRosette) {
             ShamsaRosette(
                 color = scheme.primary.copy(alpha = 0.6f),
+                animate = !reducedMotion,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 48.dp)
@@ -1535,6 +1597,8 @@ private fun WebHomeHero(
             Spacer(Modifier.height(18.dp))
             Button(
                 onClick = onCtaClick,
+                interactionSource = ctaInteraction,
+                modifier = if (reducedMotion) Modifier else Modifier.pressScale(ctaInteraction),
                 shape = RoundedCornerShape(50),
                 contentPadding = PaddingValues(horizontal = 26.dp, vertical = 16.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -1558,15 +1622,23 @@ private fun WebHomeHero(
 private fun PrayerWidget(
     prayerTimes: PrayerTimes?,
     locationDisplayName: String,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    isLoading: Boolean,
+    onRetry: () -> Unit,
 ) {
     val strings = LocalStrings.current
     val colors = MaterialTheme.colorScheme
     val largeTouchTargets by AppContainer.preferences.largeTouchTargets.collectAsState()
     GlassSurface(modifier = Modifier.fillMaxWidth()) {
         if (prayerTimes == null) {
-            Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (isLoading) {
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                } else {
+                    Text(strings.serverUnreachable, style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = onRetry) { Text(strings.retry) }
+                }
             }
             return@GlassSurface
         }
@@ -1726,7 +1798,7 @@ private fun FeaturedSurahsSection(
         SectionHeader(strings.featuredSurahsTitle, strings.viewAll, onOpenSurahList)
         Spacer(Modifier.height(10.dp))
         when {
-            loadError -> {
+            loadError && popularSurahs.isEmpty() -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         strings.surahsLoadErrorShort,
@@ -2244,7 +2316,7 @@ private fun QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
 @Composable
 private fun ReciterAvatarChip(reciter: Reciter, onClick: () -> Unit) {
     Column(
-        modifier = Modifier.width(72.dp).clickable(onClick = onClick),
+        modifier = Modifier.width(104.dp).clickable(role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -2330,7 +2402,7 @@ private fun SurahPreviewCard(surah: Surah, onClick: () -> Unit) {
     val appLanguage by AppContainer.preferences.appLanguage.collectAsState()
     val strings = LocalStrings.current
     GlassSurface(
-        modifier = Modifier.size(width = 148.dp, height = 116.dp),
+        modifier = Modifier.width(148.dp).heightIn(min = 132.dp),
         contentPadding = PaddingValues(14.dp),
         onClick = onClick,
     ) {

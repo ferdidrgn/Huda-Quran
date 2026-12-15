@@ -13,6 +13,8 @@ object QuranHttpClient {
 
     val client: HttpClient by lazy {
         HttpClient {
+            // Preserve HTTP status so transient failures can be retried without retrying auth/validation errors.
+            expectSuccess = true
             install(ContentNegotiation) {
                 json(
                     Json {

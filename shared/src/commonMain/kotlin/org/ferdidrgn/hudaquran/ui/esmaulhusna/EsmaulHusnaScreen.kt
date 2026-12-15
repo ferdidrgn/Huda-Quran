@@ -40,6 +40,7 @@ import org.ferdidrgn.hudaquran.ui.components.FilterPill
 import org.ferdidrgn.hudaquran.ui.components.GlassSurface
 import org.ferdidrgn.hudaquran.ui.components.IslamicMotifBackground
 import org.ferdidrgn.hudaquran.ui.components.LIST_AD_INTERVAL
+import org.ferdidrgn.hudaquran.ui.components.showListAdAfter
 import org.ferdidrgn.hudaquran.ui.components.ListAdCard
 import org.ferdidrgn.hudaquran.ui.components.PageHeader
 import org.ferdidrgn.hudaquran.ui.components.PageMotif
@@ -137,7 +138,7 @@ fun EsmaulHusnaScreen(modifier: Modifier = Modifier, onBack: () -> Unit, onOpenD
                         EsmaGridCard(esma, onClick = { onOpenDetail(index) })
                     }
                 }
-                if (showAds && chunk.size == LIST_AD_INTERVAL) {
+                if (showAds && showListAdAfter(chunkIndex * LIST_AD_INTERVAL + chunk.lastIndex, esmaulHusna.size)) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "ad_$chunkIndex") { ListAdCard() }
                 }
             }

@@ -206,11 +206,23 @@ class AppPreferences(private val settings: Settings = createSettings()) {
             }
             return settings.getString(KEY_RECITER, QuranEditions.DEFAULT_RECITER)
         }
-        set(value) = settings.putString(KEY_RECITER, value)
+        set(value) {
+            settings.putString(KEY_RECITER, value)
+            _selectedReciter.value = value
+        }
+
+    private val _selectedReciter = MutableStateFlow(selectedReciter)
+    val selectedReciterFlow: StateFlow<String> = _selectedReciter.asStateFlow()
 
     var selectedTranslation: String
         get() = settings.getString(KEY_TRANSLATION, QuranEditions.DEFAULT_TRANSLATION)
-        set(value) = settings.putString(KEY_TRANSLATION, value)
+        set(value) {
+            settings.putString(KEY_TRANSLATION, value)
+            _selectedTranslation.value = value
+        }
+
+    private val _selectedTranslation = MutableStateFlow(selectedTranslation)
+    val selectedTranslationFlow: StateFlow<String> = _selectedTranslation.asStateFlow()
 
     /** Empty until the reader picks one (or one is auto-selected on first use of the tafsir screen). */
     var selectedTafsir: String

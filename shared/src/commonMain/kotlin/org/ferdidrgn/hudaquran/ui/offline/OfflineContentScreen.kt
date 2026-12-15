@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import org.ferdidrgn.hudaquran.data.local.OfflineDownloadStatus
 import org.ferdidrgn.hudaquran.data.local.VaktelyaCatalog
 import org.ferdidrgn.hudaquran.data.local.VaktelyaRecording
@@ -77,8 +78,10 @@ fun OfflineContentScreen(
                     manifest = repository.currentManifest()
                 }
                 currentItem = null
-            } catch (error: Throwable) {
-                unexpectedError = error.message ?: strings.offlineErrorHint
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                unexpectedError = strings.offlineErrorHint
                 manifest = repository.currentManifest()
             } finally {
                 running = false

@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.ferdidrgn.hudaquran.data.local.ThemeMode
 
-private val DarkColors = darkColorScheme(
+internal val DarkColors = darkColorScheme(
     primary = GiltBright,
     onPrimary = Color(0xFF2A2005),
     primaryContainer = Gilt,
@@ -43,7 +43,7 @@ private val DarkColors = darkColorScheme(
     onError = Color(0xFF2B0507),
 )
 
-private val SakuraColors = darkColorScheme(
+internal val SakuraColors = darkColorScheme(
     primary = SakuraBlossom,
     onPrimary = SakuraWine,
     primaryContainer = SakuraPlum,
@@ -64,7 +64,7 @@ private val SakuraColors = darkColorScheme(
     onError = Color(0xFF2B0507),
 )
 
-private val LightColors = lightColorScheme(
+internal val LightColors = lightColorScheme(
     primary = Color(0xFF8A6B22),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFF3E6C4),
@@ -120,9 +120,11 @@ private val HudaShapes = Shapes(
 fun HudaQuranTheme(
     themeMode: ThemeMode = ThemeMode.SAKURA,
     displayFontFamily: FontFamily = FontFamily.Default,
+    highContrast: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val colors = colorSchemeFor(themeMode)
+    val baseColors = colorSchemeFor(themeMode)
+    val colors = remember(baseColors, highContrast) { applyHighContrast(baseColors, highContrast) }
     val typography = remember(displayFontFamily) { hudaTypography(displayFontFamily) }
     MaterialTheme(
         colorScheme = colors,
@@ -140,7 +142,10 @@ fun HudaQuranTheme(
 /** The colour scheme a [ThemeMode] resolves to right now (SYSTEM follows the device). */
 @Composable
 fun colorSchemeFor(mode: ThemeMode): ColorScheme = when (mode) {
-    ThemeMode.SYSTEM -> if (isSystemInDarkTheme()) DarkColors else LightColors
+    ThemeMode.SYSTEM -> {
+        val dark = isSystemInDarkTheme()
+        platformDynamicColorScheme(dark, if (dark) DarkColors else LightColors)
+    }
     ThemeMode.LIGHT -> LightColors
     ThemeMode.DARK -> DarkColors
     ThemeMode.SAKURA -> SakuraColors

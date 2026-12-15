@@ -4,6 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import org.ferdidrgn.hudaquran.di.AppContainer
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -52,8 +55,9 @@ val LocalMotifDrawnByHost = staticCompositionLocalOf { false }
 fun IslamicMotifBackground(modifier: Modifier = Modifier, tint: Color = Color.White, alpha: Float = 0.05f) {
     if (LocalMotifDrawnByHost.current) return
     val ornamentAlpha = (alpha * 1.1f).coerceIn(0.03f, 0.07f)
-    val transition = rememberInfiniteTransition(label = "motifTwinkle")
-    val phase = transition.animateFloat(
+    val reducedMotion by AppContainer.preferences.reducedMotion.collectAsState()
+    val transition = if (!reducedMotion) rememberInfiniteTransition(label = "motifTwinkle") else null
+    val phase = transition?.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(16_000, easing = LinearEasing)),
@@ -100,7 +104,7 @@ fun IslamicMotifBackground(modifier: Modifier = Modifier, tint: Color = Color.Wh
                     .filter { it.twinkles }
                 val drift = 2.dp.toPx()
                 onDrawBehind {
-                    val t = phase.value
+                    val t = phase?.value ?: 0f
                     for (o in items) {
                         val wave = sin((t + o.phaseOffset) * TWO_PI)
                         val glow = 0.35f + 0.65f * (0.5f + 0.5f * wave)

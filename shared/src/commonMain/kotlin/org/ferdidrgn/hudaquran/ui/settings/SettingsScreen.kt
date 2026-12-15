@@ -77,6 +77,7 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import org.ferdidrgn.hudaquran.ads.AdAvailability
 import org.ferdidrgn.hudaquran.billing.BillingManager
 import org.ferdidrgn.hudaquran.billing.BillingProduct
 import org.ferdidrgn.hudaquran.billing.PurchaseOutcome
@@ -89,6 +90,8 @@ import org.ferdidrgn.hudaquran.data.local.ThemeMode
 import org.ferdidrgn.hudaquran.data.local.appVersionName
 import org.ferdidrgn.hudaquran.di.AppContainer
 import org.ferdidrgn.hudaquran.domain.model.PrayerLocations
+import org.ferdidrgn.hudaquran.notifications.notificationPermissionGranted
+import org.ferdidrgn.hudaquran.notifications.rememberNotificationPermissionRequest
 import org.ferdidrgn.hudaquran.notifications.ReminderPlanner
 import org.ferdidrgn.hudaquran.notifications.PrayerNotificationScheduler
 import org.ferdidrgn.hudaquran.platform.Platform
@@ -134,9 +137,12 @@ fun SettingsScreen(
     val highContrast by preferences.highContrast.collectAsState()
     val largeTouchTargets by preferences.largeTouchTargets.collectAsState()
     val reducedMotion by preferences.reducedMotion.collectAsState()
+    val adPrivacyRequired by AdAvailability.privacyOptionsRequired.collectAsState()
     val showMushafTranslation by preferences.mushafShowTranslation.collectAsState()
     val showSurahTranslation by preferences.surahShowTranslation.collectAsState()
     val notificationsEnabled by preferences.prayerNotificationsEnabled.collectAsState()
+    val requestNotificationPermission = rememberNotificationPermissionRequest()
+    val notificationPermission = notificationPermissionGranted()
     val appLanguage by preferences.appLanguage.collectAsState()
     val surahNameSource by preferences.surahNameSource.collectAsState()
     val strings = LocalStrings.current
@@ -365,10 +371,17 @@ fun SettingsScreen(
                     )
                 }
                 Switch(
-                    checked = notificationsEnabled,
+                    checked = notificationsEnabled && notificationPermission,
                     onCheckedChange = { enabled ->
-                        preferences.setPrayerNotificationsEnabled(enabled)
-                        rescheduleNotifications()
+                        if (enabled) {
+                            requestNotificationPermission { granted ->
+                                preferences.setPrayerNotificationsEnabled(granted)
+                                rescheduleNotifications()
+                            }
+                        } else {
+                            preferences.setPrayerNotificationsEnabled(false)
+                            rescheduleNotifications()
+                        }
                     },
                     colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
                 )
@@ -378,7 +391,7 @@ fun SettingsScreen(
 
             NavigationRow(title = strings.locationLabel, value = locationDisplayName, onClick = onOpenLocationPicker)
 
-            if (notificationsEnabled) {
+            if (notificationsEnabled && notificationPermission) {
                 OrnamentRule(modifier = Modifier.padding(vertical = 10.dp))
                 Text(strings.prayerReminderLeadLabel, style = MaterialTheme.typography.bodyLarge)
                 Spacer(modifier = Modifier.height(8.dp))
@@ -506,6 +519,14 @@ fun SettingsScreen(
                     onClick = { openLink(feedbackMailto()) },
                 )
             }
+            if (adPrivacyRequired) {
+                NavigationRow(
+                    title = strings.adPrivacyOptionsTitle,
+                    value = strings.adPrivacyOptionsHint,
+                    icon = Icons.Outlined.PrivacyTip,
+                    onClick = { AdAvailability.showPrivacyOptions() },
+                )
+            }
             NavigationRow(
                 title = strings.supportPrivacyPolicy,
                 value = strings.supportPrivacyPolicyHint,
@@ -628,9 +649,6 @@ fun SettingsScreen(
             )
         }
 
-        if (!preferences.isAdFree()) {
-            AdBannerCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        }
 
         Text(
             "Huda Qur'an v${appVersionName()}",

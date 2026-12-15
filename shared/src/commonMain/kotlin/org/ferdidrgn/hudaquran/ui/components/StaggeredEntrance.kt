@@ -6,6 +6,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import org.ferdidrgn.hudaquran.di.AppContainer
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -31,20 +34,25 @@ private const val MAX_STAGGER_STEPS = 8
 @Composable
 fun StaggeredEntrance(index: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val start = LocalScreenEntranceStart.current
-    val shouldAnimate = remember { start != null && start.elapsedNow().inWholeMilliseconds < ENTRANCE_WINDOW_MS }
+    val reducedMotion by AppContainer.preferences.reducedMotion.collectAsState()
+    val shouldAnimate = remember(start) { start != null && start.elapsedNow().inWholeMilliseconds < ENTRANCE_WINDOW_MS }
     if (!shouldAnimate) {
         Box(modifier) { content() }
         return
     }
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
+    val progress = remember(start) { Animatable(0f) }
+    LaunchedEffect(start, reducedMotion) {
+        if (reducedMotion) {
+            progress.snapTo(1f)
+            return@LaunchedEffect
+        }
         delay(index.coerceIn(0, MAX_STAGGER_STEPS) * STAGGER_STEP_MS)
         progress.animateTo(1f, tween(durationMillis = 420, easing = FastOutSlowInEasing))
     }
     Box(
         modifier.graphicsLayer {
-            alpha = progress.value
-            translationY = (1f - progress.value) * 18.dp.toPx()
+            alpha = if (reducedMotion) 1f else progress.value
+            translationY = if (reducedMotion) 0f else (1f - progress.value) * 18.dp.toPx()
         },
     ) { content() }
 }

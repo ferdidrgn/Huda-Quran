@@ -26,16 +26,19 @@ val releaseKeystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")
 val releaseKeystorePassword: String? = System.getenv("ANDROID_KEYSTORE_PASSWORD")
 val releaseKeyAlias: String? = System.getenv("ANDROID_KEY_ALIAS")
 val releaseKeyPassword: String? = System.getenv("ANDROID_KEY_PASSWORD")
-// Version code 25 is the last published phone release. Start the next four form-factor
-// bundles at 26; reserve one unique code per form factor on each subsequent CI run.
-// Run 104 used the old, incorrect `runNumber * 4` formula and produced 417–420.
+// Version settings are shared across all four form factors in gradle.properties.
+// Each CI run reserves a disjoint block of four codes; two release steps advance it by eight.
+val releaseVersionName = providers.gradleProperty("hudaVersionName").get()
+val releaseVersionCodeBase = providers.gradleProperty("hudaVersionCodeBase").get().toLong().also {
+    require(it in 1L..2_099_999_997L) { "hudaVersionCodeBase must reserve four valid Android version codes." }
+}
 val ciRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toLongOrNull()
 val versionCodeBatch = ciRunNumber?.let { runNumber ->
     require(runNumber >= 105) { "The corrected Android version-code sequence starts at CI run 105." }
-    val batch = 26L + (runNumber - 105L) * 4L
+    val batch = releaseVersionCodeBase + (runNumber - 105L) * 4L
     require(batch + 3L <= 2_100_000_000L) { "GITHUB_RUN_NUMBER exceeds Android's supported versionCode range." }
     batch.toInt()
-} ?: 26
+} ?: releaseVersionCodeBase.toInt()
 val phoneCiVersionCode = versionCodeBatch
 val tvCiVersionCode = versionCodeBatch + 1
 val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
@@ -60,10 +63,13 @@ android {
 
     defaultConfig {
         applicationId = "org.ferdidrgn.hudaquran"
+        // Internal/release testing stays on demo inventory unless production explicitly opts in.
+        manifestPlaceholders["hudaLiveAds"] = providers.gradleProperty("enableLiveAds")
+            .map { it == "true" }.getOrElse(false).toString()
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = phoneCiVersionCode
-        versionName = "1.21.6"
+        versionName = releaseVersionName
         // Public RevenueCat SDK key (goog_…), from the REVENUECAT_GOOGLE_KEY environment variable
         // (a CI secret) or `revenuecatGoogleKey` in ~/.gradle/gradle.properties. Blank = purchases off.
         val revenueCatKey = providers.environmentVariable("REVENUECAT_GOOGLE_KEY")
@@ -108,6 +114,7 @@ android {
     }
     buildTypes {
         debug {
+            manifestPlaceholders["hudaLiveAds"] = "false"
             // Keep the RevenueCat Test Store key out of source control. Debug purchases stay off
             // unless a developer supplies REVENUECAT_GOOGLE_TEST_KEY or revenuecatGoogleTestKey.
             val revenueCatTestKey = providers.environmentVariable("REVENUECAT_GOOGLE_TEST_KEY")

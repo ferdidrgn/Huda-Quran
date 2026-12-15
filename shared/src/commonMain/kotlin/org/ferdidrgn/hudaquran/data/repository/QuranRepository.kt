@@ -3,6 +3,8 @@ package org.ferdidrgn.hudaquran.data.repository
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -314,24 +316,27 @@ class QuranRepository(
         )
     }
 
+    private val reciterCatalogMutex = Mutex()
     private var cachedReciters: List<Reciter>? = null
     private var cachedTranslations: List<Translation>? = null
 
-    suspend fun getReciters(): List<Reciter> {
-        cachedReciters?.let { return it }
+    suspend fun getReciters(forceRefresh: Boolean = false): List<Reciter> = reciterCatalogMutex.withLock {
+        if (!forceRefresh) cachedReciters?.let { return@withLock it }
         // Keep the curated catalogue visible even when an audio CDN blocks HEAD/range probes.
         // Preflighting every voice here made the picker shrink to only one or two items on some
         // networks; playback itself reports a genuinely unavailable recording when previewed.
         val apiReciters = runCatching {
-            arabicRecitationEditions(api.getEditions(format = "audio", type = "versebyverse"))
+            arabicRecitationEditions(withTimeoutOrNull(4_000L) { api.getEditions(format = "audio", type = "versebyverse") }.orEmpty())
                 .map { edition -> Reciter(edition.identifier, edition.englishName.ifBlank { edition.name }) }
-        }.getOrDefault(emptyList())
+        }.getOrElse { if (it is CancellationException) throw it; emptyList() }
         val loaded = (apiReciters + QuranEditions.reciters)
             .distinctBy(Reciter::identifier)
             .sortedWith(compareBy({ it.identifier != QuranEditions.DEFAULT_RECITER }, { it.displayName }))
         // Chapter-reciter and ayah-by-ayah IDs are separate catalogs in Quran Foundation.
         val qfAyahReciters = withTimeoutOrNull(2_500L) {
             runCatching {
+                // The same proxy resolves these IDs to verse audio. Do not publish an
+                // alternate catalogue without a verified matching audio provider.
                 val payload = quranFoundation.recitations("tr")
                 (payload["recitations"] as? JsonArray).orEmpty().mapNotNull { item ->
                     val recitation = item as? JsonObject ?: return@mapNotNull null
@@ -341,10 +346,10 @@ class QuranRepository(
                     val baseName = translatedName?.takeIf(String::isNotBlank)
                         ?: recitation["reciter_name"]?.jsonPrimitive?.content?.takeIf(String::isNotBlank)
                         ?: return@mapNotNull null
-                    val style = recitation["style"]?.jsonPrimitive?.content?.takeIf(String::isNotBlank)
+                    val style = (recitation["style"] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
                     Reciter("qf.ayah.$id", listOfNotNull(baseName, style).joinToString(" · "))
                 }
-            }.getOrDefault(emptyList())
+            }.getOrElse { if (it is CancellationException) throw it; emptyList() }
         }.orEmpty()
         val chapterReciters = withTimeoutOrNull(2_500L) {
             runCatching {
@@ -360,11 +365,11 @@ class QuranRepository(
                     val style = (reciter["style"] as? JsonObject)?.get("name")?.jsonPrimitive?.content
                     Reciter("qf.chapter.$id", listOfNotNull(baseName, style?.takeIf(String::isNotBlank)).joinToString(" · "))
                 }
-            }.getOrDefault(emptyList())
+            }.getOrElse { if (it is CancellationException) throw it; emptyList() }
         }.orEmpty()
-        val combined = (loaded + qfAyahReciters + chapterReciters).distinctBy(Reciter::identifier)
+        val combined = (loaded + qfAyahReciters + chapterReciters + cachedReciters.orEmpty()).distinctBy(Reciter::identifier)
         cachedReciters = combined
-        return combined
+        combined
     }
 
     suspend fun getQuranFoundationChapterAudioUrl(reciterIdentifier: String, chapter: Int): String? {
@@ -461,19 +466,8 @@ class QuranRepository(
                 .filter { it.identifier.isNotBlank() && it.language.isNotBlank() && it.displayName.isNotBlank() }
                 .distinctBy { it.identifier }
         }.getOrElse { emptyList() }
-        val turkishTafsirs = runCatching {
-            turkishApi.getEditions().map {
-                Tafsir(
-                    identifier = "tr.${it.slug}",
-                    language = normalizeContentLanguageCode(it.language) ?: "tr",
-                    displayName = it.name,
-                    author = it.author,
-                    source = "Kuran Meali (üçüncü taraf API)",
-                    sourceUrl = TurkishQuranApi.BASE_URL,
-                )
-            }
-                .filter { it.identifier.isNotBlank() && it.displayName.isNotBlank() }
-        }.getOrElse { emptyList() }
+        // /translations supplies meals, not verified commentary. Do not label that
+        // catalogue as tafsir; only provider-classified commentary belongs here.
         val quranpediaTafsirs = runCatching {
             quranpediaApi.getTafsirEditions().map {
                 Tafsir(
@@ -488,10 +482,10 @@ class QuranRepository(
                 .filter { it.identifier.isNotBlank() && it.language.isNotBlank() && it.displayName.isNotBlank() }
         }.getOrElse { emptyList() }
         // Keep Turkish commentary at the top, then English and other API-backed sources.
-        val ordered = (turkishTafsirs + cloudTafsirs + quranpediaTafsirs)
+        val ordered = (cloudTafsirs + quranpediaTafsirs)
             .distinctBy { it.identifier }
             .sortedWith(compareBy<Tafsir>({ it.language != "tr" }, { it.language }, { it.displayName }))
-        val stable = ordered.takeIf { it.isNotEmpty() } ?: cache.getTafsirs().orEmpty()
+        val stable = ordered.takeIf { it.isNotEmpty() } ?: cache.getTafsirs().orEmpty().filterNot { it.identifier.startsWith("tr.") }
         // Keep an empty result retryable; only a real catalogue is a valid in-memory cache entry.
         cachedTafsirs = stable.takeIf { it.isNotEmpty() }
         if (ordered.isNotEmpty()) cache.saveTafsirs(stable)
@@ -537,6 +531,7 @@ class QuranRepository(
             val fetched = runCatching {
                 turkishApi.getVerse(surahNumber, numberInSurah, tafsirEdition.removePrefix("tr."))
             }
+            fetched.exceptionOrNull()?.let { if (it is CancellationException) throw it }
             fetched.getOrNull()?.takeIf { it.isNotBlank() }?.let {
                 cache.saveTafsir(globalAyahNumber, tafsirEdition, it)
                 return it
@@ -550,6 +545,7 @@ class QuranRepository(
             val fetched = runCatching {
                 quranpediaApi.getTafsirForAyah(surahNumber, numberInSurah, tafsirEdition)
             }
+            fetched.exceptionOrNull()?.let { if (it is CancellationException) throw it }
             fetched.getOrNull()?.takeIf { it.isNotBlank() }?.let {
                 cache.saveTafsir(globalAyahNumber, tafsirEdition, it)
                 return it
@@ -561,6 +557,7 @@ class QuranRepository(
             retryOnce { api.getAyahWithEditions(globalAyahNumber, listOf(tafsirEdition)) }
                 .firstOrNull()?.text.orEmpty()
         }
+        fetched.exceptionOrNull()?.let { if (it is CancellationException) throw it }
         fetched.getOrNull()?.takeIf { it.isNotBlank() }?.let {
             cache.saveTafsir(globalAyahNumber, tafsirEdition, it)
             return it
@@ -574,7 +571,7 @@ class QuranRepository(
     suspend fun getMealForAyah(globalAyahNumber: Int, translationEdition: String): String = runCatching {
         retryOnce { api.getAyahWithEditions(globalAyahNumber, listOf(translationEdition)) }
             .firstOrNull()?.text.orEmpty()
-    }.getOrDefault("")
+    }.getOrElse { if (it is CancellationException) throw it; "" }
 
     suspend fun searchQuran(keyword: String, edition: String = QuranEditions.DEFAULT_TRANSLATION): List<SearchMatch> {
         val result = retryOnce { api.search(keyword, edition) }

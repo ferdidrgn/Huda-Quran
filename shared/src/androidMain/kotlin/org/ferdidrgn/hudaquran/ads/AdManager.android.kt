@@ -1,6 +1,9 @@
 package org.ferdidrgn.hudaquran.ads
 
+import android.app.Activity
 import android.content.Context
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.content.pm.ApplicationInfo
 import android.graphics.Color as AndroidColor
 import android.graphics.Typeface
@@ -20,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,83 +45,230 @@ import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.gms.ads.nativead.NativeAd
+import com.google.android.gms.ads.nativead.MediaView
 import com.google.android.gms.ads.nativead.NativeAdOptions
 import com.google.android.gms.ads.nativead.NativeAdView
+import com.google.android.ump.ConsentInformation
+import com.google.android.ump.ConsentRequestParameters
+import com.google.android.ump.UserMessagingPlatform
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import org.ferdidrgn.hudaquran.billing.BillingManager
+import kotlinx.coroutines.flow.collect
 import org.ferdidrgn.hudaquran.data.local.AppContextHolder
 import org.ferdidrgn.hudaquran.data.local.CurrentActivityHolder
 import org.ferdidrgn.hudaquran.di.AppContainer
+import org.ferdidrgn.hudaquran.operations.OperationalConfigStore
 
 private const val TAG = "HudaAds"
 private val mainHandler = Handler(Looper.getMainLooper())
 
-/** Debuggable builds use Google's always-filling test units; release keeps the real ones. */
+/** Debuggable builds always use demo inventory, regardless of production opt-in. */
 private val isDebuggableBuild: Boolean
     get() = (AppContextHolder.context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
 private fun bannerUnitId(): String =
-    if (isDebuggableBuild) AdUnitIds.TEST_ANDROID_BANNER else AdUnitIds.ANDROID_BANNER
+    if (!liveAdsEnabled) AdUnitIds.TEST_ANDROID_BANNER else AdUnitIds.ANDROID_BANNER
 
 private fun nativeUnitId(): String =
-    if (isDebuggableBuild) AdUnitIds.TEST_ANDROID_NATIVE else AdUnitIds.ANDROID_NATIVE
+    if (!liveAdsEnabled) AdUnitIds.TEST_ANDROID_NATIVE else AdUnitIds.ANDROID_NATIVE
 
 private fun interstitialUnitId(): String =
-    if (isDebuggableBuild) AdUnitIds.TEST_ANDROID_INTERSTITIAL else AdUnitIds.ANDROID_INTERSTITIAL
+    if (!liveAdsEnabled) AdUnitIds.TEST_ANDROID_INTERSTITIAL else AdUnitIds.ANDROID_INTERSTITIAL
+
+/** Production is an explicit build option; release test packages keep demo inventory. */
+private val liveAdsEnabled: Boolean
+    get() {
+        if (isDebuggableBuild) return false
+        val context = AppContextHolder.context
+        val metadata = context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA).metaData
+        return metadata?.getBoolean("org.ferdidrgn.hudaquran.LIVE_ADS", false) == true
+    }
+
+private fun mayLoadAds(): Boolean = OperationalConfigStore.state.value.let { it.adsEnabled && !it.maintenanceEnabled } &&
+    AdAvailability.canRequestAds.value && !AppContainer.preferences.isAdFree()
 
 actual object AdManager {
     private var interstitial: InterstitialAd? = null
     private var initialized = false
+    private var initializing = false
+    private var consentStarted = false
+    private var observingEntitlement = false
+    private var observingOperationalConfig = false
+    private var loadingInterstitial = false
+    private var interstitialRetryAt = 0L
+    private var interstitialLoadedAt = 0L
+    private var showingInterstitial = false
+    private var generation = 0
+    private var entitlementReady = false
+    private var consentResolved = false
+    private var consentFormDeferred = false
+    private var privacyFormShowing = false
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    /**
-     * Initializes the SDK off the main thread (Google's recommendation — it can block for hundreds
-     * of ms) and, once ready, preloads the native-ad pool and an interstitial so the first ad
-     * card on screen is filled from memory instead of starting a network round trip.
-     */
     actual fun initialize() {
-        if (initialized) return
-        initialized = true
-        Thread {
-            MobileAds.initialize(AppContextHolder.context) {
-                mainHandler.post {
-                    if (!AppContainer.preferences.isAdFree()) {
-                        NativeAdPool.fill()
-                        loadInterstitial()
+        if ((AppContextHolder.context.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION) return
+        val activity = CurrentActivityHolder.activity ?: return // Retried by onActivityResumed.
+        if (!observingOperationalConfig) {
+            observingOperationalConfig = true
+            scope.launch {
+                var previousAllowed: Boolean? = null
+                OperationalConfigStore.state.collect { config ->
+                    AdPresentationPolicy.updateListAdInterval(config.listAdInterval)
+                    val allowed = config.adsEnabled && !config.maintenanceEnabled
+                    if (previousAllowed != allowed) {
+                        val wasAllowed = previousAllowed
+                        previousAllowed = allowed
+                        if (!allowed) {
+                            AdAvailability.update(false, AdAvailability.privacyOptionsRequired.value)
+                            clearInventory()
+                        } else if (consentResolved) {
+                            applyConsent(UserMessagingPlatform.getConsentInformation(AppContextHolder.context))
+                        } else if (wasAllowed != null) {
+                            initialize()
+                        }
                     }
                 }
             }
-        }.start()
+        }
+        if (!observingEntitlement) {
+            observingEntitlement = true
+            scope.launch {
+                // Use the last known entitlement if the store is offline; avoid flashing an ad
+                // while a fresh purchase/restore status is still being fetched at startup.
+                withTimeoutOrNull(5_000L) { BillingManager.refresh() }
+                entitlementReady = true
+                initialize() // The active activity now starts consent using the resolved entitlement.
+            }
+            scope.launch {
+                AppContainer.preferences.adFree.collect { adFree ->
+                    if (entitlementReady && !adFree && consentFormDeferred) {
+                        consentFormDeferred = false
+                        consentStarted = false
+                        initialize()
+                    } else if (consentResolved) {
+                        applyConsent(UserMessagingPlatform.getConsentInformation(AppContextHolder.context))
+                    }
+                }
+            }
+        }
+        AdAvailability.privacyOptionsAction = {
+            CurrentActivityHolder.activity?.let { showPrivacyOptions(it) }
+        }
+        if (!OperationalConfigStore.state.value.adsEnabled || OperationalConfigStore.state.value.maintenanceEnabled || !entitlementReady || consentStarted) return
+        consentStarted = true
+        val info = UserMessagingPlatform.getConsentInformation(activity)
+        info.requestConsentInfoUpdate(activity, ConsentRequestParameters.Builder().build(), success@{
+            if (AppContainer.preferences.isAdFree()) {
+                // Keep privacy options available, but do not interrupt an active subscriber
+                // with an advertising form they do not need in this session.
+                consentFormDeferred = true
+                applyConsent(info)
+                return@success
+            }
+            val host = CurrentActivityHolder.activity
+            if (host == null || host.isFinishing || host.isDestroyed) {
+                consentStarted = false // A recreated activity retries rather than showing on a dead one.
+                return@success
+            }
+            UserMessagingPlatform.loadAndShowConsentFormIfRequired(host) { error ->
+                if (error != null) Log.w(TAG, "Consent form unavailable: ${error.errorCode}")
+                applyConsent(info)
+            }
+        }, { error ->
+            Log.w(TAG, "Consent update unavailable: ${error.errorCode}")
+            applyConsent(info) // UMP may allow a valid previous session's decision.
+        })
+    }
+
+    private fun showPrivacyOptions(activity: Activity) {
+        if (privacyFormShowing || activity.isFinishing || activity.isDestroyed) return
+        privacyFormShowing = true
+        // Invalidate outstanding requests while the user is changing their choice.
+        val info = UserMessagingPlatform.getConsentInformation(activity)
+        AdAvailability.update(false, true)
+        clearInventory()
+        UserMessagingPlatform.showPrivacyOptionsForm(activity) { error ->
+            privacyFormShowing = false
+            if (error != null) Log.w(TAG, "Privacy options unavailable: ${error.errorCode}")
+            applyConsent(info)
+        }
+    }
+
+    private fun applyConsent(info: ConsentInformation) {
+        consentResolved = true
+        val privacyRequired = info.privacyOptionsRequirementStatus == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
+        if (!OperationalConfigStore.state.value.adsEnabled || OperationalConfigStore.state.value.maintenanceEnabled || !entitlementReady || privacyFormShowing || !info.canRequestAds() || AppContainer.preferences.isAdFree()) {
+            AdAvailability.update(false, privacyRequired)
+            clearInventory()
+            return
+        }
+        if (initialized) {
+            AdAvailability.update(true, privacyRequired)
+            if (mayLoadAds()) NativeAdPool.fill()
+        } else if (!initializing) {
+            initializing = true
+            Thread {
+                MobileAds.initialize(AppContextHolder.context) {
+                    mainHandler.post {
+                        initializing = false
+                        initialized = true
+                        // Read current consent again: a callback can arrive after a privacy change.
+                        val current = UserMessagingPlatform.getConsentInformation(AppContextHolder.context)
+                        applyConsent(current)
+                    }
+                }
+            }.start()
+        }
+        // Interstitials are loaded lazily at an eligible natural break, not at every startup.
+    }
+
+    private fun clearInventory() {
+        generation++
+        interstitial = null
+        loadingInterstitial = false
+        NativeAdPool.clear()
     }
 
     actual fun loadInterstitial() {
-        InterstitialAd.load(
-            AppContextHolder.context,
-            interstitialUnitId(),
-            AdRequest.Builder().build(),
+        if (!mayLoadAds() || loadingInterstitial || interstitial != null || showingInterstitial || SystemClock.elapsedRealtime() < interstitialRetryAt) return
+        loadingInterstitial = true
+        val requestGeneration = generation
+        InterstitialAd.load(AppContextHolder.context, interstitialUnitId(), AdRequest.Builder().build(),
             object : InterstitialAdLoadCallback() {
                 override fun onAdLoaded(ad: InterstitialAd) {
-                    interstitial = ad
+                    if (requestGeneration != generation) return
+                    loadingInterstitial = false
+                    if (mayLoadAds()) {
+                        interstitial = ad
+                        interstitialLoadedAt = SystemClock.elapsedRealtime()
+                        interstitialRetryAt = 0L
+                    }
                 }
-
                 override fun onAdFailedToLoad(error: LoadAdError) {
-                    Log.w(TAG, "interstitial failed: ${error.code} ${error.message}")
-                    interstitial = null
+                    if (requestGeneration != generation) return
+                    loadingInterstitial = false
+                    interstitialRetryAt = SystemClock.elapsedRealtime() + 60_000L
+                    Log.w(TAG, "Interstitial unavailable: ${error.code}")
                 }
-            },
-        )
+            })
     }
 
     actual fun showInterstitialIfReady() {
-        val ad = interstitial ?: return
+        if (!mayLoadAds() || showingInterstitial) return
         val activity = CurrentActivityHolder.activity ?: return
+        if (activity.isFinishing || activity.isDestroyed) return
+        if (SystemClock.elapsedRealtime() - interstitialLoadedAt >= 55 * 60_000L) interstitial = null
+        val ad = interstitial ?: run { loadInterstitial(); return }
+        interstitial = null // A loaded instance is single-use, even if showing fails.
+        showingInterstitial = true
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdDismissedFullScreenContent() {
-                interstitial = null
-                loadInterstitial()
-            }
-
-            override fun onAdFailedToShowFullScreenContent(error: AdError) {
-                interstitial = null
-                loadInterstitial()
-            }
+            override fun onAdShowedFullScreenContent() { AdGate.recordShown() }
+            override fun onAdDismissedFullScreenContent() { showingInterstitial = false }
+            override fun onAdFailedToShowFullScreenContent(error: AdError) { showingInterstitial = false }
         }
         ad.show(activity)
     }
@@ -134,74 +285,91 @@ actual object AdManager {
  * - Ads older than ~55 minutes are dropped (AdMob native ads expire after an hour).
  */
 internal object NativeAdPool {
-    private const val TARGET_READY = 3
+    private const val TARGET_READY = 1
     private const val MAX_BOUND = 12
     private const val TTL_MS = 55 * 60_000L
 
     private class Entry(val ad: NativeAd, val loadedAt: Long = SystemClock.elapsedRealtime())
 
     private val ready = ArrayDeque<Entry>()
-    private val bound = object : LinkedHashMap<String, Entry>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>): Boolean {
-            val evict = size > MAX_BOUND
-            if (evict) eldest.value.ad.destroy()
-            return evict
-        }
-    }
-    private val waiters = LinkedHashMap<String, (NativeAd?) -> Unit>()
+    private val bound = RetainedAdCache<Entry>(MAX_BOUND, { it.isFresh() }, { it.ad.destroy() })
+    private class Waiter(val slotKey: String, val callback: (NativeAd?) -> Unit)
+    private val waiters = LinkedHashMap<Any, Waiter>()
+    private val attachedOwners = mutableSetOf<Any>()
     private var loading = false
-    private var retryDelayMs = 5_000L
+    private var generation = 0
 
     private fun Entry.isFresh() = SystemClock.elapsedRealtime() - loadedAt < TTL_MS
 
-    fun peek(slotKey: String): NativeAd? {
-        val entry = bound[slotKey] ?: return null
-        if (entry.isFresh()) return entry.ad
-        bound.remove(slotKey)
-        entry.ad.destroy()
-        return null
-    }
-
-    fun acquire(slotKey: String, callback: (NativeAd?) -> Unit) {
-        peek(slotKey)?.let { return callback(it) }
+    fun acquire(slotKey: String, owner: Any, callback: (NativeAd?) -> Unit) {
+        if (!mayLoadAds()) { callback(null); return }
+        bound.acquire(slotKey, owner)?.let { callback(it.ad); return }
         while (ready.isNotEmpty()) {
             val entry = ready.removeFirst()
             if (entry.isFresh()) {
-                bound[slotKey] = entry
+                bound.put(slotKey, owner, entry)
                 callback(entry.ad)
                 fill()
                 return
             }
             entry.ad.destroy()
         }
-        waiters[slotKey] = callback
+        waiters[owner] = Waiter(slotKey, callback)
         fill()
     }
 
-    /** The slot left the screen before an ad arrived. Bound ads are kept for when it returns. */
-    fun cancel(slotKey: String) {
-        waiters.remove(slotKey)
+    fun attach(owner: Any) { attachedOwners.add(owner) }
+
+    /** Detach the SDK view before allowing its leased ad to be destroyed or reused. */
+    fun releaseView(owner: Any) {
+        attachedOwners.remove(owner)
+        bound.release(owner)
+    }
+
+    fun cancel(owner: Any) {
+        waiters.remove(owner)
+        if (owner !in attachedOwners) bound.release(owner)
+    }
+
+    fun clear() {
+        generation++
+        ready.forEach { it.ad.destroy() }
+        bound.invalidate()
+        ready.clear()
+        val pending = waiters.values.toList()
+        waiters.clear()
+        loading = false
+        pending.forEach { it.callback(null) }
     }
 
     fun fill() {
-        if (loading || AppContainer.preferences.isAdFree()) return
-        val wanted = (TARGET_READY - ready.size + waiters.size).coerceAtMost(5)
+        if (loading || !mayLoadAds()) return
+        val wanted = (maxOf(TARGET_READY, waiters.size) - ready.size).coerceAtMost(3)
         if (wanted <= 0) return
         loading = true
+        val requestGeneration = generation
         var outstanding = wanted
         // A multi-ad request can come back with fewer ads than asked for and no failure callback;
         // never let that leave the pool stuck in "loading".
-        val unstick = Runnable { loading = false }
+        val unstick = Runnable {
+            if (requestGeneration == generation) {
+                generation++ // Expired requests must not bind into a later batch's slots.
+                loading = false
+                val pending = waiters.values.toList()
+                waiters.clear()
+                pending.forEach { it.callback(null) }
+            }
+        }
         mainHandler.postDelayed(unstick, 30_000L)
         lateinit var loader: AdLoader
         loader = AdLoader.Builder(AppContextHolder.context, nativeUnitId())
             .forNativeAd { ad ->
-                retryDelayMs = 5_000L
+                if (requestGeneration != generation || !mayLoadAds()) { ad.destroy(); return@forNativeAd }
                 val waiter = waiters.entries.firstOrNull()
                 if (waiter != null) {
                     waiters.remove(waiter.key)
-                    bound[waiter.key] = Entry(ad)
-                    waiter.value(ad)
+                    bound.put(waiter.value.slotKey, waiter.key, Entry(ad))
+                    waiter.value.callback(ad)
                 } else {
                     ready.addLast(Entry(ad))
                 }
@@ -213,14 +381,14 @@ internal object NativeAdPool {
             }
             .withAdListener(object : AdListener() {
                 override fun onAdFailedToLoad(error: LoadAdError) {
-                    Log.w(TAG, "native failed: ${error.code} ${error.message}")
+                    if (requestGeneration != generation) return
+                    Log.w(TAG, "Native unavailable: ${error.code}")
                     loading = false
                     mainHandler.removeCallbacks(unstick)
                     val pending = waiters.values.toList()
                     waiters.clear()
-                    pending.forEach { it(null) }
-                    mainHandler.postDelayed({ fill() }, retryDelayMs)
-                    retryDelayMs = (retryDelayMs * 2).coerceAtMost(120_000L)
+                    pending.forEach { it.callback(null) }
+                    // A later visible slot can request again; no background retry loop.
                 }
             })
             .withNativeAdOptions(
@@ -236,40 +404,64 @@ internal object NativeAdPool {
 
 @Composable
 actual fun BannerAdView(modifier: Modifier, onResult: (Boolean) -> Unit) {
+    if (!mayLoadAds()) { LaunchedEffect(Unit) { onResult(false) }; return }
     val context = LocalContext.current
     val currentOnResult by rememberUpdatedState(onResult)
-    AndroidView(
-        modifier = modifier.fillMaxWidth(),
-        factory = {
-            AdView(context).apply {
-                setAdSize(AdSize.BANNER)
-                adUnitId = bannerUnitId()
-                adListener = object : AdListener() {
-                    override fun onAdLoaded() = currentOnResult(true)
-                    override fun onAdFailedToLoad(error: LoadAdError) {
-                        Log.w(TAG, "banner failed: ${error.code} ${error.message}")
-                        currentOnResult(false)
+    val callbackLease = remember(context) { AdCallbackLease() }
+    DisposableEffect(callbackLease) {
+        onDispose { callbackLease.active = false }
+    }
+    key(callbackLease) {
+        AndroidView(
+            modifier = modifier.fillMaxWidth(),
+            factory = {
+                AdView(context).apply {
+                    setAdSize(AdSize.BANNER)
+                    adUnitId = bannerUnitId()
+                    adListener = object : AdListener() {
+                        override fun onAdLoaded() {
+                            if (callbackLease.active && mayLoadAds()) currentOnResult(true)
+                        }
+                        override fun onAdFailedToLoad(error: LoadAdError) {
+                            if (!callbackLease.active) return
+                            Log.w(TAG, "Banner unavailable: ${error.code}")
+                            currentOnResult(false)
+                        }
                     }
+                    loadAd(AdRequest.Builder().build())
                 }
-                loadAd(AdRequest.Builder().build())
-            }
-        },
-        onRelease = { it.destroy() },
-    )
+            },
+            onRelease = {
+                callbackLease.active = false
+                it.adListener = object : AdListener() {}
+                it.destroy()
+            },
+        )
+    }
 }
+
+private class AdCallbackLease { var active = true }
 
 @Composable
 actual fun NativeAdCard(slotKey: String, modifier: Modifier, onResult: (Boolean) -> Unit) {
+    if (!mayLoadAds()) { LaunchedEffect(Unit) { onResult(false) }; return }
     val currentOnResult by rememberUpdatedState(onResult)
-    var nativeAd by remember(slotKey) { mutableStateOf(NativeAdPool.peek(slotKey)) }
+    val owner = remember(slotKey) { Any() }
+    var nativeAd by remember(owner) { mutableStateOf<NativeAd?>(null) }
 
-    DisposableEffect(slotKey) {
-        if (nativeAd == null) {
-            NativeAdPool.acquire(slotKey) { ad ->
+    DisposableEffect(owner) {
+        var active = true
+        NativeAdPool.acquire(slotKey, owner) { ad ->
+            if (active) {
                 if (ad == null) currentOnResult(false) else nativeAd = ad
+            } else {
+                NativeAdPool.cancel(owner)
             }
         }
-        onDispose { NativeAdPool.cancel(slotKey) }
+        onDispose {
+            active = false
+            NativeAdPool.cancel(owner)
+        }
     }
 
     val ad = nativeAd ?: return
@@ -281,11 +473,20 @@ actual fun NativeAdCard(slotKey: String, modifier: Modifier, onResult: (Boolean)
         accent = colors.primary.toArgb(),
         onAccent = colors.onPrimary.toArgb(),
     )
-    AndroidView(
-        modifier = modifier.fillMaxWidth(),
-        factory = { ctx -> buildNativeAdView(ctx) },
-        update = { view -> bindNativeAd(view, ad, palette) },
-    )
+    key(owner) {
+        AndroidView(
+            modifier = modifier.fillMaxWidth(),
+            factory = { ctx ->
+                NativeAdPool.attach(owner)
+                buildNativeAdView(ctx)
+            },
+            update = { view -> bindNativeAd(view, ad, palette) },
+            onRelease = { view ->
+                view.destroy()
+                NativeAdPool.releaseView(owner)
+            },
+        )
+    }
 }
 
 private class NativeAdPalette(val text: Int, val secondary: Int, val accent: Int, val onAccent: Int)
@@ -351,17 +552,24 @@ private fun buildNativeAdView(context: Context): NativeAdView {
             topMargin = dp(context, 12)
         }
     }
+    val media = MediaView(context).apply {
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 120)).apply { topMargin = dp(context, 8) }
+        minimumWidth = dp(context, 120)
+        minimumHeight = dp(context, 120)
+    }
     val column = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4))
         addView(badge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(topRow)
+        addView(media)
         addView(ctaView)
     }
     return NativeAdView(context).apply {
         setBackgroundColor(AndroidColor.TRANSPARENT)
         addView(column)
         tag = badge
+        this.mediaView = media
         this.iconView = iconImageView
         this.headlineView = headlineTextView
         this.bodyView = bodyTextView
@@ -412,6 +620,10 @@ private fun bindNativeAd(view: NativeAdView, ad: NativeAd, palette: NativeAdPale
                 setColor(palette.accent)
             }
         }
+    }
+    view.mediaView?.apply {
+        mediaContent = ad.mediaContent
+        visibility = if (ad.mediaContent == null) View.GONE else View.VISIBLE
     }
     view.setNativeAd(ad)
 }

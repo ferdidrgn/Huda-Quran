@@ -43,6 +43,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.ferdidrgn.hudaquran.ads.AdGate
 import org.ferdidrgn.hudaquran.ads.AdManager
+import org.ferdidrgn.hudaquran.ads.isNaturalAdBreak
 import org.ferdidrgn.hudaquran.analytics.AppAnalytics
 import org.ferdidrgn.hudaquran.analytics.PushNotifications
 import org.ferdidrgn.hudaquran.audio.NowPlayingController
@@ -157,6 +158,7 @@ private fun isReadingScreen(screen: Screen): Boolean = when (screen) {
 fun App() {
     val preferences = AppContainer.preferences
     val themeMode by preferences.themeMode.collectAsState()
+    val highContrast by preferences.highContrast.collectAsState()
     val launcherIconChoice by preferences.launcherIconChoice.collectAsState()
     val textSize by preferences.textSize.collectAsState()
     val appLanguage by preferences.appLanguage.collectAsState()
@@ -188,7 +190,7 @@ fun App() {
     // drawn 10% larger there than the same dp on a phone.
     val platformScale = if (currentPlatform == Platform.WEB) 1.1f else 1f
     val scaledDensity = remember(baseDensity, textSize) {
-        Density(density = baseDensity.density * platformScale, fontScale = textSize.scale)
+        Density(density = baseDensity.density * platformScale, fontScale = baseDensity.fontScale * textSize.scale)
     }
     val arabicFontFamily = rememberArabicFontFamily()
     CompositionLocalProvider(
@@ -197,7 +199,7 @@ fun App() {
         LocalDensity provides scaledDensity,
         LocalArabicFontFamily provides arabicFontFamily,
     ) {
-    HudaQuranTheme(themeMode = themeMode, displayFontFamily = rememberDisplayFontFamily(appLanguage)) {
+    HudaQuranTheme(themeMode = themeMode, displayFontFamily = rememberDisplayFontFamily(appLanguage), highContrast = highContrast) {
         val screen = navigator.current
         // Mushaf (book) mode is a full-screen, distraction-free reading surface: no nav bars or
         // mini player around the page.
@@ -207,11 +209,14 @@ fun App() {
         LaunchedEffect(screen) {
             // Turning Mushaf pages updates the address in place: one history entry and one
             // screen_view per reading session, not one per page.
-            val isPageTurn = previousScreen is Screen.MushafPage && screen is Screen.MushafPage
+            val departingScreen = previousScreen
+            val isPageTurn = departingScreen is Screen.MushafPage && screen is Screen.MushafPage
             previousScreen = screen
             if (!isPageTurn) AppAnalytics.logEvent("screen_view", mapOf("screen" to screen::class.simpleName.orEmpty()))
             syncBrowserUrl(DeepLink.toPath(screen), replace = isPageTurn)
-            if (screen is Screen.SurahDetail || screen is Screen.LanguagePicker) maybeShowInterstitial()
+            // A completed reading visit returning to its browse surface is a natural break.
+            // Never interrupt opening a verse, language choice, playback controls, or deep links.
+            if (isNaturalAdBreak(departingScreen, screen)) maybeShowInterstitial()
         }
 
         LaunchedEffect(pendingDeepLink, screen) {

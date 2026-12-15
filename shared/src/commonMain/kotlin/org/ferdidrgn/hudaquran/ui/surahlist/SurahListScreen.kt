@@ -54,6 +54,7 @@ import org.ferdidrgn.hudaquran.ui.components.GlassSurface
 import org.ferdidrgn.hudaquran.ui.components.HudaSearchField
 import org.ferdidrgn.hudaquran.ui.components.IslamicMotifBackground
 import org.ferdidrgn.hudaquran.ui.components.LIST_AD_INTERVAL
+import org.ferdidrgn.hudaquran.ui.components.showListAdAfter
 import org.ferdidrgn.hudaquran.ui.components.ListAdCard
 import org.ferdidrgn.hudaquran.ui.components.PageHeader
 import org.ferdidrgn.hudaquran.ui.components.PageMotif
@@ -220,7 +221,7 @@ fun SurahListScreen(modifier: Modifier = Modifier, onOpenSurah: (Int) -> Unit) {
                                         )
                                     }
                                 }
-                                if (showAds && (chunk.size == LIST_AD_INTERVAL || filtered.size < LIST_AD_INTERVAL)) {
+                                if (showAds && showListAdAfter(chunkIndex * LIST_AD_INTERVAL + chunk.lastIndex, filtered.size)) {
                                     item(span = { GridItemSpan(maxLineSpan) }, key = "ad_$chunkIndex") { ListAdCard() }
                                 }
                             }

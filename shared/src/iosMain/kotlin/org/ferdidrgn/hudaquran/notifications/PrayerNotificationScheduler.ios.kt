@@ -2,8 +2,9 @@ package org.ferdidrgn.hudaquran.notifications
 
 import platform.Foundation.NSDate
 import platform.Foundation.timeIntervalSince1970
-import platform.UserNotifications.UNAuthorizationOptionAlert
-import platform.UserNotifications.UNAuthorizationOptionSound
+import platform.UserNotifications.UNAuthorizationStatusAuthorized
+import platform.UserNotifications.UNAuthorizationStatusProvisional
+import platform.UserNotifications.UNAuthorizationStatusEphemeral
 import platform.UserNotifications.UNMutableNotificationContent
 import platform.UserNotifications.UNNotificationRequest
 import platform.UserNotifications.UNNotificationSound
@@ -18,8 +19,11 @@ actual class PrayerNotificationScheduler actual constructor() {
     private val center get() = UNUserNotificationCenter.currentNotificationCenter()
 
     actual fun schedule(reminders: List<Reminder>) {
-        center.requestAuthorizationWithOptions(UNAuthorizationOptionAlert or UNAuthorizationOptionSound) { granted, _ ->
-            if (!granted) return@requestAuthorizationWithOptions
+        // Scheduling also runs on app open: only the settings opt-in may request permission.
+        center.getNotificationSettingsWithCompletionHandler { settings ->
+            val status = settings?.authorizationStatus
+            if (status != UNAuthorizationStatusAuthorized && status != UNAuthorizationStatusProvisional &&
+                status != UNAuthorizationStatusEphemeral) return@getNotificationSettingsWithCompletionHandler
             center.removeAllPendingNotificationRequests()
             val nowMillis = NSDate().timeIntervalSince1970 * 1000.0
             reminders.filter { it.scheduleNotification }.forEach { reminder ->

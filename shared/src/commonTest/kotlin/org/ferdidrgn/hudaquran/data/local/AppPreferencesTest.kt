@@ -8,6 +8,18 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class AppPreferencesTest {
+    @Test fun contentSelectionsNotifyObserversAndSurviveReload() {
+        val storage = MapSettings()
+        val prefs = AppPreferences(settings = storage)
+        prefs.selectedReciter = "ar.alafasy"
+        prefs.selectedTranslation = "en.sahih"
+        assertEquals("ar.alafasy", prefs.selectedReciterFlow.value)
+        assertEquals("en.sahih", prefs.selectedTranslationFlow.value)
+        val restored = AppPreferences(settings = storage)
+        assertEquals("ar.alafasy", restored.selectedReciterFlow.value)
+        assertEquals("en.sahih", restored.selectedTranslationFlow.value)
+    }
+
 
     private fun newPreferences() = AppPreferences(settings = MapSettings())
 

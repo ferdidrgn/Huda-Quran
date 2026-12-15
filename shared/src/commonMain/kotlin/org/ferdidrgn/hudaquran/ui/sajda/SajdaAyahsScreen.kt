@@ -31,7 +31,7 @@ import org.ferdidrgn.hudaquran.audio.PlaybackStatus
 import org.ferdidrgn.hudaquran.di.AppContainer
 import org.ferdidrgn.hudaquran.domain.model.Ayah
 import org.ferdidrgn.hudaquran.ui.components.AdBannerCard
-import org.ferdidrgn.hudaquran.ui.components.showFeedAdAfter
+import org.ferdidrgn.hudaquran.ui.components.showReadingAdAfter
 import org.ferdidrgn.hudaquran.ui.components.AyahCard
 import org.ferdidrgn.hudaquran.ui.components.PageHeader
 import org.ferdidrgn.hudaquran.ui.components.PageMotif
@@ -106,9 +106,8 @@ fun SajdaAyahsScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                             onFavoriteToggle = { preferences.toggleFavorite(ayah.surahNumber, ayah.numberInSurah) },
                             showSurahLabel = true,
                         )
-                        if (showAds && showFeedAdAfter(index, ayahs.size)) AdBannerCard()
+                        if (showAds && showReadingAdAfter(index, ayahs.size)) AdBannerCard(modifier = Modifier.padding(vertical = 16.dp))
                     }
-                    if (showAds) item { AdBannerCard() }
                     item(key = "site_footer") { SiteFooter() }
                 }
             }

@@ -14,13 +14,17 @@ val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
 val releaseKeystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
 val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
 val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+val releaseVersionName = providers.gradleProperty("hudaVersionName").get()
+val releaseVersionCodeBase = providers.gradleProperty("hudaVersionCodeBase").get().toLong().also {
+    require(it in 1L..2_099_999_997L) { "hudaVersionCodeBase must reserve four valid Android version codes." }
+}
 val ciRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toLongOrNull()
 val versionCodeBatch = ciRunNumber?.let { runNumber ->
     require(runNumber >= 105) { "The corrected Android version-code sequence starts at CI run 105." }
-    val batch = 26L + (runNumber - 105L) * 4L
+    val batch = releaseVersionCodeBase + (runNumber - 105L) * 4L
     require(batch + 3L <= 2_100_000_000L) { "GITHUB_RUN_NUMBER exceeds Android's supported versionCode range." }
     batch.toInt()
-} ?: 26
+} ?: releaseVersionCodeBase.toInt()
 val automotiveCiVersionCode = versionCodeBatch + 2
 val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
     !releaseKeystorePassword.isNullOrBlank() &&
@@ -55,7 +59,7 @@ android {
         minSdk = 29
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = automotiveCiVersionCode
-        versionName = "1.21.6"
+        versionName = releaseVersionName
     }
 
     signingConfigs {

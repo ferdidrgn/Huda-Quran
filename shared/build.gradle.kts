@@ -73,12 +73,14 @@ kotlin {
             implementation("com.google.android.gms:play-services-wearable:20.0.1")
             implementation(libs.androidx.activity.compose)
             implementation(libs.play.services.ads)
+            implementation("com.google.android.ump:user-messaging-platform:4.0.0")
             // RevenueCat brings its own Play Billing client.
             implementation(libs.purchases.kmp.core)
             implementation(project.dependencies.platform(libs.firebase.bom))
             implementation(libs.firebase.analytics)
             implementation(libs.firebase.crashlytics)
             implementation(libs.firebase.messaging)
+            implementation("com.google.firebase:firebase-config")
         }
         commonMain.dependencies {
             implementation(libs.compose.runtime)

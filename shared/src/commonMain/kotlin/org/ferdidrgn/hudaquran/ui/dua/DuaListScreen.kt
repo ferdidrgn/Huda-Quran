@@ -42,8 +42,7 @@ import org.ferdidrgn.hudaquran.di.AppContainer
 import org.ferdidrgn.hudaquran.domain.model.DuaContent
 import org.ferdidrgn.hudaquran.data.repository.DuaContentRepository
 import org.ferdidrgn.hudaquran.data.local.VaktelyaDuaLocalDataSource
-import org.ferdidrgn.hudaquran.ui.components.AdBannerCard
-import org.ferdidrgn.hudaquran.ui.components.LIST_AD_INTERVAL
+import org.ferdidrgn.hudaquran.ui.components.showListAdAfter
 import org.ferdidrgn.hudaquran.ui.components.ListAdCard
 import org.ferdidrgn.hudaquran.ui.components.GlassSurface
 import org.ferdidrgn.hudaquran.ui.components.IslamicMotifBackground
@@ -127,8 +126,6 @@ fun DuaListScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
             val showAds = !AppContainer.preferences.isAdFree()
             val grouped = visibleDuas.groupBy { it.dua.category }
             var shown = 0
-            // Every LIST_AD_INTERVAL duas; a short list still gets one ad around its middle.
-            val adEvery = minOf(LIST_AD_INTERVAL, maxOf(3, visibleDuas.size / 2))
             grouped.forEach { (category, duas) ->
                 item(key = "header-$category") {
                     Text(
@@ -147,12 +144,11 @@ fun DuaListScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                         )
                     }
                     shown++
-                    if (showAds && shown % adEvery == 0 && shown < visibleDuas.size) {
+                    if (showAds && showListAdAfter(shown - 1, visibleDuas.size)) {
                         item(key = "ad_$shown") { ListAdCard() }
                     }
                 }
             }
-            if (showAds) item(key = "ad_end") { AdBannerCard() }
             item(key = "site_footer") { SiteFooter() }
         }
     }

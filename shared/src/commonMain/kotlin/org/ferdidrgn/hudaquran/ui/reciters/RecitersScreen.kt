@@ -24,6 +24,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import org.ferdidrgn.hudaquran.audio.PlaybackMode
@@ -87,16 +89,16 @@ fun RecitersScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
         isLoading = true
         loadError = false
         runCatching {
-            withTimeoutOrNull(15_000L) { repository.getReciters() }
+            withTimeoutOrNull(15_000L) { repository.getReciters(forceRefresh = reloadKey > 0) }
                 ?: error("reciter catalogue timeout")
         }
             .onSuccess { reciters = it }
-            .onFailure { loadError = true }
+            .onFailure { if (it is CancellationException) throw it; loadError = true }
         isLoading = false
     }
 
     val filtered = remember(reciters, query, unavailableReciters) {
-        reciters.filter { it.identifier !in unavailableReciters }.let { available ->
+        reciters.let { available ->
             if (query.isBlank()) available else available.filter { it.displayName.contains(query, ignoreCase = true) }
         }
     }
@@ -129,8 +131,13 @@ fun RecitersScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).widthIn(max = 640.dp),
         )
 
+        if (!isLoading) {
+            OutlinedButton(onClick = { reloadKey++ }, modifier = Modifier.padding(horizontal = 16.dp)) {
+                Text(strings.retry)
+            }
+        }
         when {
-            isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            isLoading && reciters.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             loadError && reciters.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -151,7 +158,7 @@ fun RecitersScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                 if (unavailableReciters.isNotEmpty()) {
                     item(key = "audio_warning") {
                         Text(
-                            "Bazı kıraatçıların örnek sesi erişilemediği için listeden çıkarıldı. Başka bir kıraatçı deneyebilirsiniz.",
+                            strings.serverUnreachable,
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
@@ -190,6 +197,7 @@ fun RecitersScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                                             reciter.identifier,
                                         )
                                     }.onFailure {
+                                        if (it is CancellationException) throw it
                                         unavailableReciters = unavailableReciters + reciter.identifier
                                     }
                                 }
@@ -210,6 +218,7 @@ fun RecitersScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                                             reciter.identifier,
                                         )
                                     }.onFailure {
+                                        if (it is CancellationException) throw it
                                         unavailableReciters = unavailableReciters + reciter.identifier
                                     }
                                 }

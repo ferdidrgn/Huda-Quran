@@ -3,7 +3,8 @@ package org.ferdidrgn.hudaquran.ui.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +36,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -69,9 +74,11 @@ fun AppBottomNavigationBar(navigator: AppNavigator, current: Screen) {
     val appLanguage by AppContainer.preferences.appLanguage.collectAsState()
     val tabs = tabsFor(stringsFor(appLanguage))
     val accent = MaterialTheme.colorScheme.primary
+    val minimumLabelLines = if (LocalDensity.current.fontScale > 1.15f) 2 else 1
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .selectableGroup()
             .background(MaterialTheme.colorScheme.surface)
             .drawBehind {
                 drawLine(accent.copy(alpha = 0.16f), Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
@@ -86,7 +93,12 @@ fun AppBottomNavigationBar(navigator: AppNavigator, current: Screen) {
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(16.dp))
-                    .clickable { if (!selected) navigator.replaceAll(tab.screen) }
+                    .selectable(
+                        selected = selected,
+                        role = Role.Tab,
+                        onClick = { if (!selected) navigator.replaceAll(tab.screen) },
+                    )
+                    .heightIn(min = 48.dp)
                     .padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -108,7 +120,11 @@ fun AppBottomNavigationBar(navigator: AppNavigator, current: Screen) {
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    // Let the full localized label wrap instead of clipping at large font scales.
+                    // Equal minimum line counts keep icon/label alignment across the five tabs.
+                    minLines = minimumLabelLines,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                 )
             }
         }

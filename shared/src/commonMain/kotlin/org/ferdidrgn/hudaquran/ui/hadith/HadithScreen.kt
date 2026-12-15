@@ -428,9 +428,6 @@ fun HadithDetailScreen(
                 else -> hadith?.let {
                     Column(Modifier.fillMaxSize()) {
                         HadithDetailContent(it, repository.sourceBadge(it.languageCode), Modifier.weight(1f))
-                        if (adsSupported && !AppContainer.preferences.isAdFree()) {
-                            AdBannerCard(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                        }
                     }
                 }
             }
@@ -470,6 +467,9 @@ private fun HadithDetailContent(hadith: Hadith, sourceBadge: org.ferdidrgn.hudaq
                     MetaLine("Atıf", sourceBadge.licenseNotice)
                 }
             }
+        }
+        if (adsSupported && !AppContainer.preferences.isAdFree()) {
+            item(key = "hadith_detail_ad") { AdBannerCard(Modifier.fillMaxWidth()) }
         }
     }
 }

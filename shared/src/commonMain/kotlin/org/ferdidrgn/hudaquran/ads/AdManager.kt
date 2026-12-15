@@ -4,15 +4,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
 /**
- * Google Mobile Ads (AdMob) wrapper. Shipped wired to Google's official TEST ad unit IDs so ads
- * work out of the box in development — swap [AdUnitIds] for your own real AdMob unit IDs, and set
- * your real AdMob App ID in AndroidManifest.xml / Info.plist, before releasing to the stores.
+ * Google Mobile Ads wrapper. Android requests are gated by UMP and entitlement status.
+ * Debug and release-test packages use demo units; production opts in with enableLiveAds=true.
  */
 expect object AdManager {
     fun initialize()
     fun loadInterstitial()
 
-    /** Shows a preloaded interstitial if one is ready and immediately starts loading the next one. */
+    /** Shows a single-use preloaded interstitial at an eligible break, or loads one for a later break. */
     fun showInterstitialIfReady()
 }
 

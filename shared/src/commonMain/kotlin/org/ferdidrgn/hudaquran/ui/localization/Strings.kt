@@ -26,6 +26,19 @@ private enum class StringId {
     ayahWord,
     ayahWordLower,
     meccan,
+    studyContextTitle,
+    studySourceDetails,
+    studyHideSourceDetails,
+    studySourceLabel,
+    studyAuthorLabel,
+    studyLicenseLabel,
+    studyProviderFallback,
+    studyLicenseUnavailable,
+    studyMealUnavailable,
+    adPrivacyOptionsTitle,
+    adPrivacyOptionsHint,
+    revelationPeriodHint,
+    revelationContextHint,
     medinan,
     serverUnreachable,
     notFound,
@@ -339,6 +352,19 @@ class Strings internal constructor(private val values: Array<String>) {
     val ayahWord: String get() = values[StringId.ayahWord.ordinal]
     val ayahWordLower: String get() = values[StringId.ayahWordLower.ordinal]
     val meccan: String get() = values[StringId.meccan.ordinal]
+    val studyContextTitle: String get() = values[StringId.studyContextTitle.ordinal]
+    val studySourceDetails: String get() = values[StringId.studySourceDetails.ordinal]
+    val studyHideSourceDetails: String get() = values[StringId.studyHideSourceDetails.ordinal]
+    val studySourceLabel: String get() = values[StringId.studySourceLabel.ordinal]
+    val studyAuthorLabel: String get() = values[StringId.studyAuthorLabel.ordinal]
+    val studyLicenseLabel: String get() = values[StringId.studyLicenseLabel.ordinal]
+    val studyProviderFallback: String get() = values[StringId.studyProviderFallback.ordinal]
+    val studyLicenseUnavailable: String get() = values[StringId.studyLicenseUnavailable.ordinal]
+    val studyMealUnavailable: String get() = values[StringId.studyMealUnavailable.ordinal]
+    val adPrivacyOptionsTitle: String get() = values[StringId.adPrivacyOptionsTitle.ordinal]
+    val adPrivacyOptionsHint: String get() = values[StringId.adPrivacyOptionsHint.ordinal]
+    val revelationPeriodHint: String get() = values[StringId.revelationPeriodHint.ordinal]
+    val revelationContextHint: String get() = values[StringId.revelationContextHint.ordinal]
     val medinan: String get() = values[StringId.medinan.ordinal]
     val serverUnreachable: String get() = values[StringId.serverUnreachable.ordinal]
     val notFound: String get() = values[StringId.notFound.ordinal]
@@ -645,6 +671,19 @@ private class StringsBuilder {
     var ayahWord: String? = null
     var ayahWordLower: String? = null
     var meccan: String? = null
+    var studyContextTitle: String? = null
+    var studySourceDetails: String? = null
+    var studyHideSourceDetails: String? = null
+    var studySourceLabel: String? = null
+    var studyAuthorLabel: String? = null
+    var studyLicenseLabel: String? = null
+    var studyProviderFallback: String? = null
+    var studyLicenseUnavailable: String? = null
+    var studyMealUnavailable: String? = null
+    var adPrivacyOptionsTitle: String? = null
+    var adPrivacyOptionsHint: String? = null
+    var revelationPeriodHint: String? = null
+    var revelationContextHint: String? = null
     var medinan: String? = null
     var serverUnreachable: String? = null
     var notFound: String? = null
@@ -951,6 +990,19 @@ private class StringsBuilder {
             ayahWord ?: error("Missing localization string: ayahWord"),
             ayahWordLower ?: error("Missing localization string: ayahWordLower"),
             meccan ?: error("Missing localization string: meccan"),
+            studyContextTitle ?: error("Missing localization string: studyContextTitle"),
+            studySourceDetails ?: error("Missing localization string: studySourceDetails"),
+            studyHideSourceDetails ?: error("Missing localization string: studyHideSourceDetails"),
+            studySourceLabel ?: error("Missing localization string: studySourceLabel"),
+            studyAuthorLabel ?: error("Missing localization string: studyAuthorLabel"),
+            studyLicenseLabel ?: error("Missing localization string: studyLicenseLabel"),
+            studyProviderFallback ?: error("Missing localization string: studyProviderFallback"),
+            studyLicenseUnavailable ?: error("Missing localization string: studyLicenseUnavailable"),
+            studyMealUnavailable ?: error("Missing localization string: studyMealUnavailable"),
+            adPrivacyOptionsTitle ?: error("Missing localization string: adPrivacyOptionsTitle"),
+            adPrivacyOptionsHint ?: error("Missing localization string: adPrivacyOptionsHint"),
+            revelationPeriodHint ?: error("Missing localization string: revelationPeriodHint"),
+            revelationContextHint ?: error("Missing localization string: revelationContextHint"),
             medinan ?: error("Missing localization string: medinan"),
             serverUnreachable ?: error("Missing localization string: serverUnreachable"),
             notFound ?: error("Missing localization string: notFound"),
@@ -1267,6 +1319,19 @@ private val turkish = strings {
     ayahWord = "Ayet"
  ayahWordLower = "ayet"
  meccan = "Mekki"
+    studyContextTitle = "Bağlam"
+    studySourceDetails = "Kaynak ayrıntıları"
+    studyHideSourceDetails = "Kaynak ayrıntılarını gizle"
+    studySourceLabel = "Kaynak"
+    studyAuthorLabel = "Yazar"
+    studyLicenseLabel = "Lisans"
+    studyProviderFallback = "İçerik sağlayıcısı"
+    studyLicenseUnavailable = "Sağlayıcı tarafından belirtilmedi"
+    studyMealUnavailable = "Bu ayetin meali şu anda gösterilemiyor."
+    adPrivacyOptionsTitle = "Reklam gizlilik tercihleri"
+    adPrivacyOptionsHint = "Reklam tercihlerinizi gözden geçirin"
+    revelationPeriodHint = "Bu bilgi surenin genel iniş dönemini belirtir; bu ayetin özel iniş sebebi değildir."
+    revelationContextHint = "İniş sebebi, tefsirin kendisiyle aynı şey değildir. Her ayet için ayrı bir iniş sebebi rivayeti bulunmayabilir. Ayetin bağlamını tefsir bölümünden inceleyebilirsiniz."
  medinan = "Medeni"
 
     serverUnreachable = "Sunucuya ulaşılamadı, lütfen tekrar deneyin."
@@ -1760,6 +1825,19 @@ private val english = strings {
     ayahWord = "Ayah"
  ayahWordLower = "ayahs"
  meccan = "Meccan"
+    studyContextTitle = "Context"
+    studySourceDetails = "Source details"
+    studyHideSourceDetails = "Hide source details"
+    studySourceLabel = "Source"
+    studyAuthorLabel = "Author"
+    studyLicenseLabel = "License"
+    studyProviderFallback = "Content provider"
+    studyLicenseUnavailable = "Not specified by the provider"
+    studyMealUnavailable = "The translation for this ayah is currently unavailable."
+    adPrivacyOptionsTitle = "Ad privacy choices"
+    adPrivacyOptionsHint = "Review your advertising preferences"
+    revelationPeriodHint = "This describes the surah’s general revelation period, not the specific occasion of this verse."
+    revelationContextHint = "An occasion of revelation is distinct from tafsir. Not every verse has a separate reported occasion. Explore its context in the tafsir section."
  medinan = "Medinan"
 
     serverUnreachable = "Could not reach the server, please try again."
@@ -2253,6 +2331,19 @@ private val arabic = strings {
     ayahWord = "آية"
  ayahWordLower = "آية"
  meccan = "مكية"
+    studyContextTitle = "السياق"
+    studySourceDetails = "تفاصيل المصدر"
+    studyHideSourceDetails = "إخفاء تفاصيل المصدر"
+    studySourceLabel = "المصدر"
+    studyAuthorLabel = "المؤلف"
+    studyLicenseLabel = "الترخيص"
+    studyProviderFallback = "مزوّد المحتوى"
+    studyLicenseUnavailable = "لم يحدده المزوّد"
+    studyMealUnavailable = "ترجمة هذه الآية غير متاحة حاليًا."
+    adPrivacyOptionsTitle = "خيارات خصوصية الإعلانات"
+    adPrivacyOptionsHint = "راجع تفضيلاتك الإعلانية"
+    revelationPeriodHint = "تصف هذه المعلومة فترة نزول السورة عمومًا، وليست سبب نزول هذه الآية تحديدًا."
+    revelationContextHint = "سبب النزول ليس هو التفسير نفسه. قد لا توجد رواية مستقلة عن سبب نزول كل آية. يمكنك مراجعة سياق الآية في قسم التفسير."
  medinan = "مدنية"
 
     serverUnreachable = "تعذر الوصول إلى الخادم، يرجى المحاولة مرة أخرى."
@@ -2746,6 +2837,19 @@ private val german = strings {
     ayahWord = "Vers"
  ayahWordLower = "Verse"
  meccan = "Mekkanisch"
+    studyContextTitle = "Kontext"
+    studySourceDetails = "Quellendetails"
+    studyHideSourceDetails = "Quellendetails ausblenden"
+    studySourceLabel = "Quelle"
+    studyAuthorLabel = "Autor"
+    studyLicenseLabel = "Lizenz"
+    studyProviderFallback = "Inhaltsanbieter"
+    studyLicenseUnavailable = "Vom Anbieter nicht angegeben"
+    studyMealUnavailable = "Die Übersetzung dieses Verses ist derzeit nicht verfügbar."
+    adPrivacyOptionsTitle = "Datenschutzeinstellungen für Werbung"
+    adPrivacyOptionsHint = "Überprüfen Sie Ihre Werbeeinstellungen"
+    revelationPeriodHint = "Diese Angabe beschreibt die allgemeine Offenbarungszeit der Sure, nicht den konkreten Anlass dieses Verses."
+    revelationContextHint = "Der Offenbarungsanlass ist vom Tafsir zu unterscheiden. Nicht für jeden Vers ist ein eigener Anlass überliefert. Den Kontext finden Sie im Tafsir."
  medinan = "Medinensisch"
 
     serverUnreachable = "Server nicht erreichbar, bitte versuchen Sie es erneut."
@@ -3239,6 +3343,19 @@ private val french = strings {
     ayahWord = "Verset"
  ayahWordLower = "versets"
  meccan = "Mecquoise"
+    studyContextTitle = "Contexte"
+    studySourceDetails = "Détails de la source"
+    studyHideSourceDetails = "Masquer les détails de la source"
+    studySourceLabel = "Source"
+    studyAuthorLabel = "Auteur"
+    studyLicenseLabel = "Licence"
+    studyProviderFallback = "Fournisseur de contenu"
+    studyLicenseUnavailable = "Non précisé par le fournisseur"
+    studyMealUnavailable = "La traduction de ce verset est actuellement indisponible."
+    adPrivacyOptionsTitle = "Confidentialité publicitaire"
+    adPrivacyOptionsHint = "Consultez vos préférences publicitaires"
+    revelationPeriodHint = "Cette indication décrit la période générale de révélation de la sourate, pas la circonstance précise de ce verset."
+    revelationContextHint = "La circonstance de révélation se distingue du tafsir. Chaque verset ne possède pas forcément un récit distinct. Consultez son contexte dans le tafsir."
  medinan = "Médinoise"
 
     serverUnreachable = "Impossible de joindre le serveur, veuillez réessayer."
@@ -3732,6 +3849,19 @@ private val uzbek = strings {
     ayahWord = "Oyat"
  ayahWordLower = "oyat"
  meccan = "Makkiy"
+    studyContextTitle = "Mazmun"
+    studySourceDetails = "Manba tafsilotlari"
+    studyHideSourceDetails = "Manba tafsilotlarini yashirish"
+    studySourceLabel = "Manba"
+    studyAuthorLabel = "Muallif"
+    studyLicenseLabel = "Litsenziya"
+    studyProviderFallback = "Kontent taqdim etuvchi"
+    studyLicenseUnavailable = "Taqdim etuvchi tomonidan ko‘rsatilmagan"
+    studyMealUnavailable = "Bu oyatning tarjimasi hozir mavjud emas."
+    adPrivacyOptionsTitle = "Reklama maxfiyligi sozlamalari"
+    adPrivacyOptionsHint = "Reklama sozlamalaringizni ko‘rib chiqing"
+    revelationPeriodHint = "Bu ma’lumot suraning umumiy nozil bo‘lish davrini bildiradi, ushbu oyatning alohida nozil bo‘lish sababini emas."
+    revelationContextHint = "Nozil bo‘lish sababi tafsir bilan bir xil emas. Har bir oyat uchun alohida rivoyat bo‘lmasligi mumkin. Oyat mazmunini tafsir bo‘limidan o‘rganishingiz mumkin."
  medinan = "Madaniy"
 
     serverUnreachable = "Serverga ulanib bo'lmadi, qayta urinib ko'ring."
@@ -4225,6 +4355,19 @@ private val kyrgyz = strings {
     ayahWord = "Аят"
  ayahWordLower = "аят"
  meccan = "Меккелик"
+    studyContextTitle = "Контекст"
+    studySourceDetails = "Булактын чоо-жайы"
+    studyHideSourceDetails = "Булактын чоо-жайын жашыруу"
+    studySourceLabel = "Булак"
+    studyAuthorLabel = "Автор"
+    studyLicenseLabel = "Лицензия"
+    studyProviderFallback = "Мазмун берүүчү"
+    studyLicenseUnavailable = "Берүүчү тарабынан көрсөтүлгөн эмес"
+    studyMealUnavailable = "Бул аяттын котормосу азыр жеткиликтүү эмес."
+    adPrivacyOptionsTitle = "Жарнаманын купуялык жөндөөлөрү"
+    adPrivacyOptionsHint = "Жарнама жөндөөлөрүңүздү карап чыгыңыз"
+    revelationPeriodHint = "Бул маалымат сүрөнүн жалпы түшүрүлгөн мезгилин билдирет, бул аяттын өзгөчө түшүү себеби эмес."
+    revelationContextHint = "Түшүү себеби тафсирдин өзү эмес. Ар бир аяттын өзүнчө түшүү себеби тууралуу риваят болбошу мүмкүн. Аяттын контекстин тафсир бөлүмүнөн караңыз."
  medinan = "Мадиналык"
 
     serverUnreachable = "Серверге туташуу мүмкүн болбоду, кайра аракет кылыңыз."
@@ -4718,6 +4861,19 @@ private val turkmen = strings {
     ayahWord = "Aýat"
  ayahWordLower = "aýat"
  meccan = "Mekgeli"
+    studyContextTitle = "Mazmun"
+    studySourceDetails = "Çeşmäniň jikme-jiklikleri"
+    studyHideSourceDetails = "Çeşmäniň jikme-jikliklerini gizle"
+    studySourceLabel = "Çeşme"
+    studyAuthorLabel = "Awtor"
+    studyLicenseLabel = "Ygtyýarnama"
+    studyProviderFallback = "Mazmun üpjün ediji"
+    studyLicenseUnavailable = "Üpjin ediji tarapyndan görkezilmedi"
+    studyMealUnavailable = "Bu aýatyň terjimesi häzir elýeterli däl."
+    adPrivacyOptionsTitle = "Mahabat gizlinlik sazlamalary"
+    adPrivacyOptionsHint = "Mahabat islegleriňizi gözden geçiriň"
+    revelationPeriodHint = "Bu maglumat süräniň umumy inen döwrüni görkezýär, bu aýatyň aýratyn iniş sebäbi däldir."
+    revelationContextHint = "Iniş sebäbi tefsiriň özi bilen bir zat däldir. Her aýat üçin aýratyn iniş sebäbi barada rowaýat bolmazlygy mümkin. Aýatyň mazmunyny tefsir bölüminden öwrenip bilersiňiz."
  medinan = "Medineli"
 
     serverUnreachable = "Serwere baglanyp bolmady, gaýtadan synanyşyň."

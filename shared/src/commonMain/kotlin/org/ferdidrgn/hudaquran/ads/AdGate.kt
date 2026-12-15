@@ -1,28 +1,41 @@
 package org.ferdidrgn.hudaquran.ads
 
-import kotlinx.datetime.Clock
+import kotlin.time.TimeSource
+import org.ferdidrgn.hudaquran.operations.OperationalConfigStore
 
-/**
- * Decides when an interstitial is *allowed* to show, so the app doesn't interrupt the user on
- * every navigation. An interstitial is only permitted once every [ACTIONS_THRESHOLD] tracked
- * actions, and never more often than every [COOLDOWN_MILLIS] — kept deliberately infrequent so
- * it shows only "arada bir" (once in a while), not on every other screen change.
- */
-object AdGate {
-    private const val ACTIONS_THRESHOLD = 8
-    private const val COOLDOWN_MILLIS = 300_000L
+/** Checking eligibility never consumes a display: only the SDK show callback commits it. */
+internal class InterstitialGate(
+    private val nowMillis: () -> Long,
+    private val actionsThreshold: Int = 8,
+    private val cooldownMillis: Long = 300_000L,
+    private val sessionLimit: Int = 2,
+    private val cooldownProvider: () -> Long = { cooldownMillis },
+) {
+    private val startedAt = nowMillis()
+    private var actions = 0
+    private var lastShownAt = startedAt
+    private var displays = 0
 
-    private var actionsSinceLastAd = 0
-    private var lastShownAtMillis = 0L
-
-    /** Call on a natural break point (opening a surah, opening the language picker, etc). */
     fun recordActionAndCheck(): Boolean {
-        actionsSinceLastAd++
-        val now = Clock.System.now().toEpochMilliseconds()
-        val cooledDown = now - lastShownAtMillis > COOLDOWN_MILLIS
-        if (actionsSinceLastAd < ACTIONS_THRESHOLD || !cooledDown) return false
-        actionsSinceLastAd = 0
-        lastShownAtMillis = now
-        return true
+        actions = (actions + 1).coerceAtMost(actionsThreshold)
+        return displays < sessionLimit && actions >= actionsThreshold &&
+            nowMillis() - lastShownAt >= cooldownProvider()
     }
+
+    fun recordShown() {
+        actions = 0
+        lastShownAt = nowMillis()
+        displays++
+    }
+}
+
+object AdGate {
+    private val sessionStart = TimeSource.Monotonic.markNow()
+    private val gate = InterstitialGate(
+        nowMillis = { sessionStart.elapsedNow().inWholeMilliseconds },
+        cooldownProvider = { OperationalConfigStore.state.value.interstitialCooldownMillis },
+    )
+    fun recordActionAndCheck(): Boolean =
+        OperationalConfigStore.state.value.let { it.adsEnabled && !it.maintenanceEnabled } && gate.recordActionAndCheck()
+    fun recordShown() = gate.recordShown()
 }

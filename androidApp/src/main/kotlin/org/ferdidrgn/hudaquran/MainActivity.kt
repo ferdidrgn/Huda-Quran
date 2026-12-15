@@ -1,10 +1,7 @@
 package org.ferdidrgn.hudaquran
 
-import android.Manifest
 import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -18,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.core.content.ContextCompat
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
 import com.google.android.play.core.install.model.AppUpdateType
@@ -33,9 +29,6 @@ import org.ferdidrgn.hudaquran.widget.LastReadWidgetProvider
 import org.ferdidrgn.hudaquran.widget.QuranFocusWidgetProvider
 
 class MainActivity : ComponentActivity() {
-    private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
-
     private val appUpdateManager by lazy { AppUpdateManagerFactory.create(this) }
 
     // Full-screen, non-dismissible update flow (IMMEDIATE): the user cannot keep using the app
@@ -60,7 +53,6 @@ class MainActivity : ComponentActivity() {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
 
-        requestNotificationPermissionIfNeeded()
         handleDeepLinkIntent(intent)
         checkForMandatoryUpdate()
 
@@ -118,14 +110,6 @@ class MainActivity : ComponentActivity() {
         intent?.data?.toString()?.let { DeepLinkController.handle(it) }
     }
 
-    private fun requestNotificationPermissionIfNeeded() {
-        if (BuildConfig.IS_TV_BUILD || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-        if (!granted) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
 }
 
 @Preview

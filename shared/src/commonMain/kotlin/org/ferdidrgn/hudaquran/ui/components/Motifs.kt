@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import org.ferdidrgn.hudaquran.di.AppContainer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -48,14 +50,15 @@ enum class PageMotif {
  */
 @Composable
 fun AnimatedMotif(motif: PageMotif, color: Color, modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "motif")
-    val rotation by transition.animateFloat(
+    val reducedMotion by AppContainer.preferences.reducedMotion.collectAsState()
+    val transition = if (!reducedMotion) rememberInfiniteTransition(label = "motif") else null
+    val rotation = transition?.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(tween(90_000, easing = LinearEasing)),
         label = "motifRotation",
     )
-    val breath by transition.animateFloat(
+    val breath = transition?.animateFloat(
         initialValue = 0.94f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(4_000), RepeatMode.Reverse),
@@ -63,9 +66,9 @@ fun AnimatedMotif(motif: PageMotif, color: Color, modifier: Modifier = Modifier)
     )
     Box(
         modifier = modifier.graphicsLayer {
-            rotationZ = if (motif == PageMotif.CRESCENT) 0f else rotation
-            scaleX = breath
-            scaleY = breath
+            rotationZ = if (motif == PageMotif.CRESCENT) 0f else rotation?.value ?: 0f
+            scaleX = breath?.value ?: 1f
+            scaleY = breath?.value ?: 1f
         },
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -73,7 +76,7 @@ fun AnimatedMotif(motif: PageMotif, color: Color, modifier: Modifier = Modifier)
                 PageMotif.SHAMSA -> drawShamsaLite(color)
                 PageMotif.LOTUS -> drawLotus(color)
                 PageMotif.GIRIH -> drawGirih(color)
-                PageMotif.CRESCENT -> drawCrescent(color, rotation)
+                PageMotif.CRESCENT -> drawCrescent(color, rotation?.value ?: 0f)
             }
         }
     }
