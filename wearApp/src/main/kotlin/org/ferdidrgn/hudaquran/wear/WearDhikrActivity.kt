@@ -5,6 +5,7 @@ import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +33,7 @@ import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.Text
 import androidx.wear.tiles.TileService
 
@@ -101,21 +103,22 @@ private fun WearDhikrScreen(
     val scrollState = rememberScrollState()
     val focusRequester = remember { FocusRequester() }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .requestFocusOnHierarchyActive()
-            .focusRequester(focusRequester)
-            .focusable()
-            .verticalScroll(scrollState)
-            .rotaryScrollable(
-                behavior = RotaryScrollableDefaults.behavior(scrollableState = scrollState),
-                focusRequester = focusRequester,
-            )
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .requestFocusOnHierarchyActive()
+                .focusRequester(focusRequester)
+                .focusable()
+                .verticalScroll(scrollState)
+                .rotaryScrollable(
+                    behavior = RotaryScrollableDefaults.behavior(scrollableState = scrollState),
+                    focusRequester = focusRequester,
+                )
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        ) {
         Text(
             text = stringResource(R.string.wear_dhikr_title),
             style = MaterialTheme.typography.titleMedium,
@@ -155,6 +158,10 @@ private fun WearDhikrScreen(
             Button(onClick = { confirmingReset = true }, enabled = count > 0) {
                 Text(stringResource(R.string.wear_dhikr_reset))
             }
+        }
+        }
+        if (scrollState.maxValue > 0) {
+            ScrollIndicator(state = scrollState, modifier = Modifier.align(Alignment.CenterEnd))
         }
     }
 }

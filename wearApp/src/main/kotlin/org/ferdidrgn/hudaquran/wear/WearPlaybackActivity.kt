@@ -7,6 +7,7 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,6 +34,7 @@ import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.Text
 import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.MessageEvent
@@ -214,21 +216,22 @@ private fun WearPlayerScreen(
 ) {
     val scrollState = rememberScrollState()
     val focusRequester = androidx.compose.runtime.remember { FocusRequester() }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .requestFocusOnHierarchyActive()
-            .focusRequester(focusRequester)
-            .focusable()
-            .verticalScroll(scrollState)
-            .rotaryScrollable(
-                behavior = RotaryScrollableDefaults.behavior(scrollableState = scrollState),
-                focusRequester = focusRequester,
-            )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .requestFocusOnHierarchyActive()
+                .focusRequester(focusRequester)
+                .focusable()
+                .verticalScroll(scrollState)
+                .rotaryScrollable(
+                    behavior = RotaryScrollableDefaults.behavior(scrollableState = scrollState),
+                    focusRequester = focusRequester,
+                )
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
         Text(stringResource(R.string.wear_player_brand), style = MaterialTheme.typography.labelSmall)
         Spacer(Modifier.height(8.dp))
         Text(
@@ -321,6 +324,10 @@ private fun WearPlayerScreen(
         Spacer(Modifier.height(8.dp))
         Button(onClick = onOpenDhikr) {
             Text(stringResource(R.string.wear_dhikr_title))
+        }
+        }
+        if (scrollState.maxValue > 0) {
+            ScrollIndicator(state = scrollState, modifier = Modifier.align(Alignment.CenterEnd))
         }
     }
 }
