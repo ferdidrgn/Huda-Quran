@@ -54,6 +54,7 @@ import org.ferdidrgn.hudaquran.di.AppContainer
 import org.ferdidrgn.hudaquran.domain.model.GeoPoint
 import org.ferdidrgn.hudaquran.domain.model.NearbyMosque
 import org.ferdidrgn.hudaquran.domain.model.PrayerLocations
+import org.ferdidrgn.hudaquran.domain.model.qiblaCoordinatesFor
 import org.ferdidrgn.hudaquran.platform.requestDeviceLocation
 import org.ferdidrgn.hudaquran.ui.components.GlassSurface
 import org.ferdidrgn.hudaquran.ui.components.PageHeader
@@ -106,17 +107,15 @@ fun NearbyMosquesScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                 devicePoint
             } else {
                 val preferences = AppContainer.preferences
-                val fallback = try {
-                    AppContainer.prayerRepository.getTodayTimings(preferences.prayerCity, preferences.prayerCountry)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    null
+                val location = PrayerLocations.all.firstOrNull {
+                    it.city.equals(preferences.prayerCity, ignoreCase = true) &&
+                        it.country.equals(preferences.prayerCountry, ignoreCase = true)
                 }
-                if (fallback?.latitude != null && fallback.longitude != null) {
-                    val location = PrayerLocations.all.firstOrNull {
-                        it.city == preferences.prayerCity && it.country == preferences.prayerCountry
-                    }
+                // Prayer APIs sometimes return placeholder coordinates in their metadata. Use
+                // the app's checked city-center table so a denied browser/device permission does
+                // not send the search to (0, 0) or an unrelated location.
+                val fallbackPoint = qiblaCoordinatesFor(preferences.prayerCity, preferences.prayerCountry)
+                if (fallbackPoint != null) {
                     searchDescription = if (useDeviceLocation) {
                         label("Cihaz konumu yok; seçili namaz konumu kullanılıyor: ", "Device location unavailable; using prayer city: ") +
                             (location?.displayName ?: preferences.prayerCity)
@@ -124,7 +123,7 @@ fun NearbyMosquesScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                         label("Arama merkezi: seçili namaz konumu (", "Search center: selected prayer city (") +
                             (location?.displayName ?: preferences.prayerCity) + ")"
                     }
-                    GeoPoint(fallback.latitude, fallback.longitude)
+                    fallbackPoint
                 } else {
                     message = label(
                         "Seçili şehir için koordinat bulunamadı. Vakit ayarlarından şehir seçip tekrar dene.",
@@ -137,7 +136,8 @@ fun NearbyMosquesScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
             }
             try {
                 val results = OpenStreetMapMosqueApi().nearby(searchPoint, searchRadiusMeters)
-                origin = devicePoint
+                // Keep directions useful for city-based searches too.
+                origin = searchPoint
                 originDescription = searchDescription
                 mosques = results
                 displayedRadius = searchRadiusMeters

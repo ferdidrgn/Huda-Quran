@@ -177,7 +177,9 @@ class QuranRepository(
                             ?: QuranEditions.surahAudioUrl(surahNumber, ayahAudioEdition)
                     reciterEdition.startsWith("qf.ayah.") ->
                         QuranEditions.surahAudioUrl(surahNumber, QuranEditions.DEFAULT_RECITER)
-                    else -> QuranEditions.surahAudioUrl(surahNumber, reciterEdition)
+                    QuranEditions.hasCompleteSurahRecording(reciterEdition) ->
+                        QuranEditions.surahAudioUrl(surahNumber, reciterEdition)
+                    else -> ""
                 },
             )
         }

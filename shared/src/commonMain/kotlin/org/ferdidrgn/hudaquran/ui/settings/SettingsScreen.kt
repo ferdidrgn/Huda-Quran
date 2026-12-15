@@ -3,6 +3,7 @@ package org.ferdidrgn.hudaquran.ui.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -58,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -160,6 +162,11 @@ fun SettingsScreen(
     var purchaseMessage by remember { mutableStateOf<String?>(null) }
     var hasPracticeRecording by remember { mutableStateOf(false) }
     var confirmDeletePracticeRecording by remember { mutableStateOf(false) }
+    var displayExpanded by rememberSaveable { mutableStateOf(true) }
+    var quranExpanded by rememberSaveable { mutableStateOf(false) }
+    var prayerExpanded by rememberSaveable { mutableStateOf(false) }
+    var supportExpanded by rememberSaveable { mutableStateOf(false) }
+    var moreExpanded by rememberSaveable { mutableStateOf(false) }
     var practiceRecordingMessage by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { BillingManager.refresh() }
     LaunchedEffect(Unit) { hasPracticeRecording = hasMemorizationVoiceSample() }
@@ -238,6 +245,8 @@ fun SettingsScreen(
     ) {
         PageHeader(title = strings.settingsTitle)
 
+        SettingsGroupHeader(settingsGroupTitle(appLanguage, SettingsGroup.DISPLAY), displayExpanded) { displayExpanded = !displayExpanded }
+        if (displayExpanded) {
         SectionTitle(strings.language)
         GlassSurface(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             NavigationRow(
@@ -309,7 +318,10 @@ fun SettingsScreen(
             )
             TextSizeSegmentedControl(selected = selectedTextSize, onSelect = { preferences.setTextSize(it) })
         }
+        }
 
+        SettingsGroupHeader(settingsGroupTitle(appLanguage, SettingsGroup.QURAN), quranExpanded) { quranExpanded = !quranExpanded }
+        if (quranExpanded) {
         SectionTitle(strings.recitationAndTranslation)
         GlassSurface(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             NavigationRow(title = strings.reciterLabel, value = reciterName, onClick = onOpenReciterPicker)
@@ -365,7 +377,7 @@ fun SettingsScreen(
                         { preferences.setSurahNameSource(SurahNameSource.STANDARD) },
                     )
                     FilterPill(
-                        "Vaktelya",
+                        "İlham Koleksiyonu",
                         surahNameSource == SurahNameSource.VAKTELYA,
                         { preferences.setSurahNameSource(SurahNameSource.VAKTELYA) },
                     )
@@ -392,7 +404,10 @@ fun SettingsScreen(
         if (!preferences.isAdFree()) {
             AdBannerCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         }
+        }
 
+        SettingsGroupHeader(settingsGroupTitle(appLanguage, SettingsGroup.PRAYER), prayerExpanded) { prayerExpanded = !prayerExpanded }
+        if (prayerExpanded) {
         SectionTitle(strings.prayerNotifications)
         GlassSurface(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Row(
@@ -523,7 +538,10 @@ fun SettingsScreen(
                 )
             }
         }
+        }
 
+        SettingsGroupHeader(settingsGroupTitle(appLanguage, SettingsGroup.SUPPORT), supportExpanded) { supportExpanded = !supportExpanded }
+        if (supportExpanded) {
         SectionTitle(strings.supportUsTitle)
         GlassSurface(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), ornament = true) {
             val adFreeUntil = preferences.adsRemovedUntilMillis
@@ -629,7 +647,10 @@ fun SettingsScreen(
                 )
             }
         }
+        }
 
+        SettingsGroupHeader(settingsGroupTitle(appLanguage, SettingsGroup.MORE), moreExpanded) { moreExpanded = !moreExpanded }
+        if (moreExpanded) {
         if (isMemorizationVoiceAvailable()) {
             SectionTitle(if (appLanguage == AppLanguage.TURKISH) "Yerel ses kaydı" else "Local voice recording")
             GlassSurface(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -679,7 +700,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(4.dp))
             NavigationRow(
                 title = "Katkı Maddesi Rehberi",
-                value = "601 kayıt · Kaynak ve menşe bilgisi",
+                value = "601 katkı maddesi kaydı",
                 icon = Icons.Outlined.Description,
                 onClick = onOpenAdditiveGuide,
             )
@@ -726,6 +747,7 @@ fun SettingsScreen(
                 onClick = { openLink("https://hacumre.diyanet.gov.tr/") },
             )
         }
+        }
 
         if (!preferences.isAdFree()) {
             AdBannerCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -770,6 +792,84 @@ fun SettingsScreen(
             },
         )
     }
+    }
+}
+
+private enum class SettingsGroup { DISPLAY, QURAN, PRAYER, SUPPORT, MORE }
+
+private fun settingsGroupTitle(language: AppLanguage, group: SettingsGroup): String = when (language) {
+    AppLanguage.TURKISH -> when (group) {
+        SettingsGroup.DISPLAY -> "Görünüm ve erişilebilirlik"
+        SettingsGroup.QURAN -> "Kur’an okuma tercihleri"
+        SettingsGroup.PRAYER -> "Namaz vakitleri ve bildirimler"
+        SettingsGroup.SUPPORT -> "Destek ve yasal bilgiler"
+        SettingsGroup.MORE -> "Diğer özellikler"
+    }
+    AppLanguage.ENGLISH -> when (group) {
+        SettingsGroup.DISPLAY -> "Appearance and accessibility"
+        SettingsGroup.QURAN -> "Quran reading"
+        SettingsGroup.PRAYER -> "Prayer times and notifications"
+        SettingsGroup.SUPPORT -> "Support and legal"
+        SettingsGroup.MORE -> "More features"
+    }
+    AppLanguage.ARABIC -> when (group) {
+        SettingsGroup.DISPLAY -> "المظهر وإمكانية الوصول"
+        SettingsGroup.QURAN -> "إعدادات قراءة القرآن"
+        SettingsGroup.PRAYER -> "مواقيت الصلاة والإشعارات"
+        SettingsGroup.SUPPORT -> "الدعم والمعلومات القانونية"
+        SettingsGroup.MORE -> "المزيد من الميزات"
+    }
+    AppLanguage.GERMAN -> when (group) {
+        SettingsGroup.DISPLAY -> "Darstellung und Barrierefreiheit"
+        SettingsGroup.QURAN -> "Koran-Leseeinstellungen"
+        SettingsGroup.PRAYER -> "Gebetszeiten und Benachrichtigungen"
+        SettingsGroup.SUPPORT -> "Hilfe und rechtliche Hinweise"
+        SettingsGroup.MORE -> "Weitere Funktionen"
+    }
+    AppLanguage.FRENCH -> when (group) {
+        SettingsGroup.DISPLAY -> "Affichage et accessibilité"
+        SettingsGroup.QURAN -> "Lecture du Coran"
+        SettingsGroup.PRAYER -> "Horaires de prière et notifications"
+        SettingsGroup.SUPPORT -> "Assistance et mentions légales"
+        SettingsGroup.MORE -> "Autres fonctionnalités"
+    }
+    AppLanguage.UZBEK -> when (group) {
+        SettingsGroup.DISPLAY -> "Ko‘rinish va qulaylik"
+        SettingsGroup.QURAN -> "Qur’on o‘qish sozlamalari"
+        SettingsGroup.PRAYER -> "Namoz vaqtlari va bildirishnomalar"
+        SettingsGroup.SUPPORT -> "Yordam va huquqiy ma’lumotlar"
+        SettingsGroup.MORE -> "Boshqa imkoniyatlar"
+    }
+    AppLanguage.KYRGYZ -> when (group) {
+        SettingsGroup.DISPLAY -> "Көрүнүш жана жеткиликтүүлүк"
+        SettingsGroup.QURAN -> "Куран окуу жөндөөлөрү"
+        SettingsGroup.PRAYER -> "Намаз убакыттары жана эскертмелер"
+        SettingsGroup.SUPPORT -> "Колдоо жана укуктук маалымат"
+        SettingsGroup.MORE -> "Башка мүмкүнчүлүктөр"
+    }
+    AppLanguage.TURKMEN -> when (group) {
+        SettingsGroup.DISPLAY -> "Görünüş we elýeterlilik"
+        SettingsGroup.QURAN -> "Gurhan okalyş sazlamalary"
+        SettingsGroup.PRAYER -> "Namaz wagtlary we bildirişler"
+        SettingsGroup.SUPPORT -> "Goldaw we hukuk maglumatlary"
+        SettingsGroup.MORE -> "Goşmaça aýratynlyklar"
+    }
+}
+
+@Composable
+private fun SettingsGroupHeader(title: String, expanded: Boolean, onToggle: () -> Unit) {
+    GlassSurface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        onClick = onToggle,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(if (expanded) "⌃" else "⌄", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+        }
     }
 }
 
@@ -862,6 +962,7 @@ private fun LauncherIconPicker(
                 Image(
                     painter = painterResource(resource),
                     contentDescription = label,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .size(58.dp)
                         .clip(RoundedCornerShape(14.dp))

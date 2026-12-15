@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import org.ferdidrgn.hudaquran.di.AppContainer
 import org.ferdidrgn.hudaquran.domain.model.cardinalDirectionTr
+import org.ferdidrgn.hudaquran.domain.model.qiblaCoordinatesFor
 import org.ferdidrgn.hudaquran.domain.model.safeQiblaBearing
 import org.ferdidrgn.hudaquran.sensors.QiblaCompass
 import org.ferdidrgn.hudaquran.ui.components.AdBannerCard
@@ -85,8 +86,13 @@ fun QiblaScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
         runCatching {
             prayerRepository.getTodayTimings(preferences.prayerCity, preferences.prayerCountry)
         }.onSuccess { timings ->
-            val lat = timings.latitude
-            val lon = timings.longitude
+            // AlAdhan's meta coordinates have been observed to contain placeholder/wrong-city
+            // values (e.g. Istanbul resolving to 8.88, 7.77). Use our verified city-center
+            // coordinates for supported cities and only fall back to provider data for unknown
+            // custom locations.
+            val knownCity = qiblaCoordinatesFor(preferences.prayerCity, preferences.prayerCountry)
+            val lat = knownCity?.latitude ?: timings.latitude
+            val lon = knownCity?.longitude ?: timings.longitude
             latitude = lat
             longitude = lon
             bearing = safeQiblaBearing(lat, lon)

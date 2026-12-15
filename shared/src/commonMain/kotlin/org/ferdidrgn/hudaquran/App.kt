@@ -30,6 +30,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -163,6 +165,7 @@ fun App() {
     val textSize by preferences.textSize.collectAsState()
     val appLanguage by preferences.appLanguage.collectAsState()
     val navigator = remember { AppNavigator() }
+    val destinationStateHolder = rememberSaveableStateHolder()
     val nowPlaying by AppContainer.playbackManager.nowPlaying.collectAsState()
     val nowPlayingController = remember { NowPlayingController(AppContainer.playbackManager) }
     val coroutineScope = rememberCoroutineScope()
@@ -255,6 +258,7 @@ fun App() {
                     AppDestinationContent(
                         screen = screen,
                         navigator = navigator,
+                        stateHolder = destinationStateHolder,
                         contentModifier = insetModifier,
                         strings = strings,
                         preferences = preferences,
@@ -294,6 +298,7 @@ fun App() {
                                     AppDestinationContent(
                                         screen = screen,
                                         navigator = navigator,
+                                        stateHolder = destinationStateHolder,
                                         contentModifier = Modifier,
                                         strings = strings,
                                         preferences = preferences,
@@ -339,6 +344,7 @@ fun App() {
                             AppDestinationContent(
                                 screen = screen,
                                 navigator = navigator,
+                                stateHolder = destinationStateHolder,
                                 contentModifier = Modifier.padding(padding),
                                 strings = strings,
                                 preferences = preferences,
@@ -393,6 +399,7 @@ fun App() {
                                             AppDestinationContent(
                                                 screen = screen,
                                                 navigator = navigator,
+                                                stateHolder = destinationStateHolder,
                                                 contentModifier = Modifier,
                                                 strings = strings,
                                                 preferences = preferences,
@@ -423,6 +430,7 @@ fun App() {
 private fun AppDestinationContent(
     screen: Screen,
     navigator: AppNavigator,
+    stateHolder: SaveableStateHolder,
     contentModifier: Modifier,
     strings: Strings,
     preferences: AppPreferences,
@@ -430,10 +438,11 @@ private fun AppDestinationContent(
 ) {
     // A fresh mark per destination: StaggeredEntrance animates only what appears right after it.
     val entranceStart = remember(screen) { TimeSource.Monotonic.markNow() }
-    CompositionLocalProvider(
+    stateHolder.SaveableStateProvider(screen.saveableStateKey()) {
+      CompositionLocalProvider(
         LocalScreenEntranceStart provides entranceStart,
         LocalFooterNavigation provides { target -> navigator.replaceAll(target) },
-    ) {
+      ) {
     when (screen) {
         is Screen.Splash -> SplashScreen(
             onFinished = {
@@ -464,6 +473,7 @@ private fun AppDestinationContent(
             onOpenSurahList = { navigator.replaceAll(Screen.SurahList) },
             onOpenFavorites = { navigator.replaceAll(Screen.Favorites) },
             onOpenSettings = { navigator.replaceAll(Screen.Settings) },
+            onOpenMosques = { navigator.navigate(Screen.NearbyMosques) },
             onOpenSearch = { navigator.navigate(Screen.Search) },
             onOpenJuzList = { navigator.navigate(Screen.SectionList(SectionKind.JUZ)) },
             onOpenReciters = { navigator.navigate(Screen.ReciterPicker) },
@@ -785,5 +795,20 @@ private fun AppDestinationContent(
         )
 
     }
+      }
     }
+}
+
+private fun Screen.saveableStateKey(): String = when (this) {
+    Screen.Home -> "destination-home"
+    Screen.Settings -> "destination-settings"
+    is Screen.SurahDetail -> "destination-surah-${surahNumber}-${scrollToAyah ?: 0}"
+    is Screen.SectionList -> "destination-section-list-${kind.name}"
+    is Screen.SectionDetail -> "destination-section-${kind.name}-$number"
+    is Screen.MushafPage -> "destination-mushaf-$pageNumber"
+    is Screen.EsmaulHusnaDetail -> "destination-esma-$index"
+    is Screen.HadithDetail -> "destination-hadith-$id"
+    is Screen.TajwidLessonDetail -> "destination-tajwid-$lessonId"
+    is Screen.AyahTafsir -> "destination-tafsir-$globalAyahNumber"
+    else -> "destination-${this::class.simpleName.orEmpty()}"
 }

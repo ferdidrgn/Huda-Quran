@@ -1,6 +1,5 @@
 package org.ferdidrgn.hudaquran.ui.additives
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.ferdidrgn.hudaquran.data.local.VaktelyaAdditiveRecord
@@ -98,13 +96,7 @@ fun AdditiveGuideScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                     item(key = "no_results") { Text("Aramanızla eşleşen kayıt bulunamadı.", modifier = Modifier.padding(16.dp)) }
                 }
                 items(visible, key = { it.id }) { additive -> AdditiveCard(additive) }
-                item(key = "source_footer") {
-                    Text(
-                        "Kaynak ve değerlendirme bilgileri Vaktelya Türkçe içerik kataloğundan alınmıştır.",
-                        modifier = Modifier.padding(vertical = 16.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                item(key = "site_footer") {
                     SiteFooter()
                 }
                 }
@@ -115,7 +107,6 @@ fun AdditiveGuideScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
 
 @Composable
 private fun AdditiveCard(item: VaktelyaAdditiveRecord) {
-    val uriHandler = LocalUriHandler.current
     GlassSurface(modifier = Modifier.fillMaxWidth()) {
         Column {
             Text(item.code.ifBlank { item.id }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -124,12 +115,6 @@ private fun AdditiveCard(item: VaktelyaAdditiveRecord) {
             Text(item.meaning, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(6.dp))
             Text(item.status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
-            Text(
-                "Kaynak: ${item.source}",
-                modifier = Modifier.clickable { runCatching { uriHandler.openUri(item.sourceUrl) } }.padding(top = 4.dp),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

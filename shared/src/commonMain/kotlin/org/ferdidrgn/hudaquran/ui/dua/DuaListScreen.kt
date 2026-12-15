@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,7 +33,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -158,7 +156,6 @@ fun DuaListScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
 @Composable
 private fun DuaCard(content: DuaContent, isFavorite: Boolean, onToggleFavorite: () -> Unit) {
     var showShare by remember { mutableStateOf(false) }
-    val uriHandler = LocalUriHandler.current
     val dua = content.dua
     GlassSurface(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -206,15 +203,6 @@ private fun DuaCard(content: DuaContent, isFavorite: Boolean, onToggleFavorite: 
                 )
             }
             Spacer(Modifier.height(6.dp))
-            val sourceUrl = content.sourceUrl
-            Text(
-                "Kaynak: ${content.source}",
-                modifier = if (sourceUrl == null) Modifier else Modifier.clickable {
-                    runCatching { uriHandler.openUri(sourceUrl) }
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = if (sourceUrl == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
-            )
         }
     }
     if (showShare) DuaShareSheet(DuaShareData(content), onDismiss = { showShare = false })

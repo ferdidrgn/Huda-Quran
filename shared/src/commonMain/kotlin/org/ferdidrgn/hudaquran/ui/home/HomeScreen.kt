@@ -169,6 +169,7 @@ fun HomeScreen(
     onOpenZakatCalculator: () -> Unit,
     onOpenIslamicCalendar: () -> Unit,
     onOpenWorshipTracker: () -> Unit,
+    onOpenMosques: () -> Unit,
 ) {
     val preferences = AppContainer.preferences
     val repository = AppContainer.repository
@@ -269,11 +270,22 @@ fun HomeScreen(
     }
 
     val isWeb = currentPlatform == Platform.WEB
+    val nearbyMosquesLabel = when (appLanguage) {
+        AppLanguage.TURKISH -> "Yakındaki camiler"
+        AppLanguage.ENGLISH -> "Nearby mosques"
+        AppLanguage.ARABIC -> "المساجد القريبة"
+        AppLanguage.GERMAN -> "Moscheen in der Nähe"
+        AppLanguage.FRENCH -> "Mosquées à proximité"
+        AppLanguage.UZBEK -> "Yaqin masjidlar"
+        AppLanguage.KYRGYZ -> "Жакынкы мечиттер"
+        AppLanguage.TURKMEN -> "Ýakyndaky metjitler"
+    }
 
     if (isWeb) {
         WebHomeContent(
             modifier = modifier,
             strings = strings,
+            nearbyMosquesLabel = nearbyMosquesLabel,
             surahs = surahs,
             popularSurahs = popularSurahs,
             surahLoadError = loadError,
@@ -299,6 +311,7 @@ fun HomeScreen(
             onOpenSection = onOpenSection,
             onOpenSectionDetail = onOpenSectionDetail,
             onOpenQibla = onOpenQibla,
+            onOpenMosques = onOpenMosques,
             onOpenSajdaAyahs = onOpenSajdaAyahs,
             onOpenFavorites = onOpenFavorites,
             onOpenReciters = onOpenReciters,
@@ -383,6 +396,13 @@ fun HomeScreen(
                                 Icons.Outlined.Explore,
                                 strings.qiblaTitle,
                                 onClick = onOpenQibla
+                            )
+                        }
+                        item {
+                            QuickAction(
+                                Icons.Filled.LocationOn,
+                                nearbyMosquesLabel,
+                                onClick = onOpenMosques,
                             )
                         }
                         item {
@@ -783,6 +803,7 @@ private fun ActionIconBadge(icon: ImageVector) {
 private fun WebHomeContent(
     modifier: Modifier,
     strings: Strings,
+    nearbyMosquesLabel: String,
     surahs: List<Surah>,
     popularSurahs: List<Surah>,
     surahLoadError: Boolean,
@@ -808,6 +829,7 @@ private fun WebHomeContent(
     onOpenSection: (SectionKind) -> Unit,
     onOpenSectionDetail: (SectionKind, Int) -> Unit,
     onOpenQibla: () -> Unit,
+    onOpenMosques: () -> Unit,
     onOpenSajdaAyahs: () -> Unit,
     onOpenFavorites: () -> Unit,
     onOpenReciters: () -> Unit,
@@ -876,6 +898,13 @@ private fun WebHomeContent(
                             Icons.Outlined.Explore,
                             strings.qiblaTitle,
                             onClick = onOpenQibla
+                        )
+                    }
+                    item {
+                        QuickAction(
+                            Icons.Filled.LocationOn,
+                            nearbyMosquesLabel,
+                            onClick = onOpenMosques,
                         )
                     }
                     item {
@@ -2370,8 +2399,8 @@ private fun SurahPreviewCard(surah: Surah, onClick: () -> Unit) {
     val appLanguage by AppContainer.preferences.appLanguage.collectAsState()
     val strings = LocalStrings.current
     GlassSurface(
-        modifier = Modifier.size(width = 148.dp, height = 116.dp),
-        contentPadding = PaddingValues(14.dp),
+        modifier = Modifier.size(width = 156.dp, height = 136.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         onClick = onClick,
     ) {
         Box(
@@ -2385,16 +2414,23 @@ private fun SurahPreviewCard(surah: Surah, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
         }
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             localizedSurahName(surah.number, surah.englishName, appLanguage),
             style = MaterialTheme.typography.labelLarge,
-            maxLines = 1
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
         Text(
             "${surah.numberOfAyahs} ${strings.ayahWordLower}",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

@@ -71,6 +71,7 @@ import org.ferdidrgn.hudaquran.data.local.AppLanguage
 import org.ferdidrgn.hudaquran.data.remote.FawazEdition
 import org.ferdidrgn.hudaquran.data.remote.FawazQuranApi
 import org.ferdidrgn.hudaquran.domain.model.Ayah
+import org.ferdidrgn.hudaquran.domain.model.QuranEditions
 import org.ferdidrgn.hudaquran.domain.model.SurahDetail
 import org.ferdidrgn.hudaquran.domain.model.localizedSurahName
 import org.ferdidrgn.hudaquran.ui.components.AdBannerCard
@@ -165,10 +166,12 @@ fun SurahDetailScreen(
     val currentAyah = if (nowPlaying?.mode == PlaybackMode.AYAH_QUEUE) {
         nowPlaying?.queue?.getOrNull(nowPlaying!!.currentIndex)
     } else null
-    val isQfAyahQueuePlaying = nowPlaying?.mode == PlaybackMode.AYAH_QUEUE &&
-        nowPlaying?.surahNumber == surahNumber && nowPlaying?.reciterId?.startsWith("qf.ayah.") == true
+    val selectedReciterUsesAyahQueue = preferences.selectedReciter.startsWith("qf.ayah.") ||
+        !QuranEditions.hasCompleteSurahRecording(preferences.selectedReciter)
+    val isSelectedReciterQueuePlaying = nowPlaying?.mode == PlaybackMode.AYAH_QUEUE &&
+        nowPlaying?.surahNumber == surahNumber && nowPlaying?.reciterId == preferences.selectedReciter
     val isWholeSurahPlaying = (nowPlaying?.mode == PlaybackMode.WHOLE_SURAH && nowPlaying?.surahNumber == surahNumber) ||
-        isQfAyahQueuePlaying
+        (selectedReciterUsesAyahQueue && isSelectedReciterQueuePlaying)
 
     LaunchedEffect(surahNumber, reloadKey) {
         isLoading = true
@@ -334,8 +337,8 @@ fun SurahDetailScreen(
                     isLoading = isThisWholeSurahLoading,
                     onClick = {
                         val current = detail ?: return@PlayToggleButton
-                        if (preferences.selectedReciter.startsWith("qf.ayah.")) {
-                            if (isQfAyahQueuePlaying) playback.togglePlayPause()
+                        if (selectedReciterUsesAyahQueue) {
+                            if (isSelectedReciterQueuePlaying) playback.togglePlayPause()
                             else playback.playQueue(current.ayahs, 0, surahNumber, current.surah.englishName, preferences.selectedReciter)
                         } else {
                             playback.toggleWholeSurah(surahNumber, current.surah.englishName, current.surahAudioUrl, preferences.selectedReciter)

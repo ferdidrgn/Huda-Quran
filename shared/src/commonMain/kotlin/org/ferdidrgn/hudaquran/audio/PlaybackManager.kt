@@ -171,9 +171,13 @@ class PlaybackManager(private val player: AudioPlayer, initialSpeed: Float = 1f)
         scope.launch {
             playerState.collect { state ->
                 val loop = _recitationLoop.value
+                val loopOwnsCompletion = loop?.url == state.currentUrl &&
+                    loop?.endMs != null && state.status == PlaybackStatus.COMPLETED
                 if (loop != null) {
                     if (loop.url != state.currentUrl || state.status == PlaybackStatus.ERROR) {
                         clearRecitationLoop()
+                    } else if (loopOwnsCompletion) {
+                        seekToLoopStart(loop, restartIfCompleted = true)
                     } else if (state.status == PlaybackStatus.PLAYING &&
                         loop.endMs?.let { state.positionMs >= it } == true &&
                         nextLoopSeek?.hasPassedNow() != false
@@ -182,7 +186,7 @@ class PlaybackManager(private val player: AudioPlayer, initialSpeed: Float = 1f)
                     }
                 }
                 handleWholeSurahResume(state)
-                if (state.status == PlaybackStatus.COMPLETED) advance()
+                if (state.status == PlaybackStatus.COMPLETED && !loopOwnsCompletion) advance()
                 if (state.status == PlaybackStatus.ERROR) retryAtAnotherBitrate(state.currentUrl)
 
                 loadingWatchdog?.cancel()
@@ -485,8 +489,9 @@ class PlaybackManager(private val player: AudioPlayer, initialSpeed: Float = 1f)
     fun markRecitationLoopStart() {
         val state = playerState.value
         val url = state.currentUrl ?: return
-        if (_nowPlaying.value?.mode != PlaybackMode.WHOLE_SURAH ||
-            state.positionMs >= state.durationMs - 2_000
+        val mode = _nowPlaying.value?.mode ?: return
+        if (mode !in setOf(PlaybackMode.WHOLE_SURAH, PlaybackMode.AYAH_QUEUE) ||
+            state.durationMs < 1_000 || state.positionMs >= state.durationMs - 500
         ) return
         _recitationLoop.value = RecitationLoop(url, state.positionMs.coerceAtLeast(0L))
     }
@@ -495,15 +500,18 @@ class PlaybackManager(private val player: AudioPlayer, initialSpeed: Float = 1f)
         val state = playerState.value
         val loop = _recitationLoop.value ?: return
         if (state.currentUrl != loop.url ||
-            state.positionMs !in (loop.startMs + 1_000)..(state.durationMs - 1_000)
+            state.positionMs !in (loop.startMs + 500)..(state.durationMs - 100)
         ) return
         _recitationLoop.value = loop.copy(endMs = state.positionMs)
         seekToLoopStart(loop)
     }
 
-    private fun seekToLoopStart(loop: RecitationLoop) {
+    private fun seekToLoopStart(loop: RecitationLoop, restartIfCompleted: Boolean = false) {
         nextLoopSeek = TimeSource.Monotonic.markNow() + 1.seconds
-        runCatching { player.seekTo(loop.startMs) }.onFailure { clearRecitationLoop() }
+        runCatching {
+            player.seekTo(loop.startMs)
+            if (restartIfCompleted) player.resume()
+        }.onFailure { clearRecitationLoop() }
     }
 
     fun clearRecitationLoop() {

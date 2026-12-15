@@ -6,6 +6,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.datetime.Clock
 import org.ferdidrgn.hudaquran.domain.model.GeoPoint
@@ -23,6 +24,12 @@ class OpenStreetMapMosqueApi(private val client: io.ktor.client.HttpClient = Qur
         private const val CACHE_TTL_MILLIS = 5 * 60 * 1_000L
         private const val MIN_REQUEST_INTERVAL_MILLIS = 2 * 1_000L
         private const val MAX_RESULTS = 100
+        // Public Overpass servers can be busy or temporarily unavailable. Keep a second
+        // global instance available so a transient outage does not make mosque search unusable.
+        private val ENDPOINTS = listOf(
+            "https://overpass-api.de/api/interpreter",
+            "https://overpass.private.coffee/api/interpreter",
+        )
     }
 
     suspend fun nearby(point: GeoPoint, radiusMeters: Int = 5_000): List<NearbyMosque> {
@@ -46,12 +53,31 @@ class OpenStreetMapMosqueApi(private val client: io.ktor.client.HttpClient = Qur
                 );
                 out center tags;""".trimIndent()
             lastRequestAtMillis = now
-            val response: OverpassResponse = client.get("https://overpass-api.de/api/interpreter") {
-                header("User-Agent", "HudaQuran/1.0 (+https://hudaquran.web.app)")
-                parameter("data", q)
-            }.body()
-            check(response.remark.isNullOrBlank()) { "OpenStreetMap cami sorgusu tamamlanamadı." }
-            val mosques = response.elements.mapNotNull { item ->
+            var response: OverpassResponse? = null
+            var lastFailure: Exception? = null
+            for (endpoint in ENDPOINTS) {
+                try {
+                    val candidate: OverpassResponse = client.get(endpoint) {
+                        header("User-Agent", "HudaQuran/1.0 (+https://hudaquran.web.app)")
+                        parameter("data", q)
+                    }.body()
+                    if (!candidate.remark.isNullOrBlank()) {
+                        lastFailure = IllegalStateException(candidate.remark)
+                        continue
+                    }
+                    response = candidate
+                    break
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    lastFailure = failure
+                }
+            }
+            val result = response ?: throw IllegalStateException(
+                "OpenStreetMap cami sorgusu tamamlanamadı.",
+                lastFailure,
+            )
+            val mosques = result.elements.mapNotNull { item ->
                 val lat = item.lat ?: item.center?.lat ?: return@mapNotNull null
                 val lon = item.lon ?: item.center?.lon ?: return@mapNotNull null
                 if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return@mapNotNull null

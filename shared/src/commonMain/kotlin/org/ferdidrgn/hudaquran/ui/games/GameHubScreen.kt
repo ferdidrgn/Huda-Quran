@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,24 +44,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.ferdidrgn.hudaquran.di.AppContainer
+import org.ferdidrgn.hudaquran.data.local.AppLanguage
 import org.ferdidrgn.hudaquran.domain.model.Surah
+import org.ferdidrgn.hudaquran.domain.model.localizedSurahName
+import org.ferdidrgn.hudaquran.domain.model.localizedSurahMeaning
 import org.ferdidrgn.hudaquran.ui.components.screenBackground
 
-private enum class GameMode(val title: String, val hint: String) {
-    NUMBER("Sure numarası", "Sure adını gör, numarasını bul."),
-    NAME("Sureyi bul", "Sure numarasını gör, adını seç."),
-    ORDER("Sure sırası", "Verilen sureden sonra geleni bul."),
-}
+private enum class GameMode { NUMBER, NAME, ORDER, VERSE_COUNT }
 
 private data class GameQuestion(
-    val prompt: String,
+    val baseSurahNumber: Int,
     val choices: List<Surah>,
     val answerNumber: Int,
 )
 
 @Composable
 fun GameHubScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
+    val language by AppContainer.preferences.appLanguage.collectAsState()
+    val copy = gameCopy(language)
     var surahs by remember { mutableStateOf<List<Surah>>(emptyList()) }
+    var translatedNames by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf(false) }
     var retryKey by remember { mutableStateOf(0) }
@@ -73,6 +76,10 @@ fun GameHubScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
     var round by remember { mutableStateOf(1) }
     var finished by remember { mutableStateOf(false) }
 
+    LaunchedEffect(language) {
+        translatedNames = AppContainer.repository.getLocalizedSurahMeanings(language)
+    }
+
     LaunchedEffect(retryKey) {
         loading = true
         runCatching { AppContainer.repository.getSurahList() }
@@ -84,18 +91,18 @@ fun GameHubScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
     fun newQuestion() {
         val pool = surahs
         if (pool.size < 4) return
-        val base = if (mode == GameMode.ORDER) pool.filter { it.number < 114 }.random() else pool.random()
+        val base = when (mode) {
+            GameMode.ORDER -> pool.filter { it.number < 114 }.random()
+            else -> pool.random()
+        }
         val answer = when (mode) {
             GameMode.ORDER -> pool.firstOrNull { it.number == base.number + 1 } ?: pool.first()
             else -> base
         }
-        val prompt = when (mode) {
-            GameMode.NUMBER -> "${base.englishName} suresi kaçıncı sırada?"
-            GameMode.NAME -> "${base.number}. sure hangisidir?"
-            GameMode.ORDER -> "${base.englishName} suresinden sonra hangisi gelir?"
-        }
-        val distractors = pool.filter { it.number != answer.number }.shuffled().take(3)
-        question = GameQuestion(prompt, (distractors + answer).shuffled(), answer.number)
+        val eligible = pool.filter { it.number != answer.number &&
+            (mode != GameMode.VERSE_COUNT || it.numberOfAyahs != answer.numberOfAyahs) }
+        val distractors = eligible.shuffled().take(3)
+        question = GameQuestion(base.number, (distractors + answer).shuffled(), answer.number)
         selected = null
     }
 
@@ -112,10 +119,10 @@ fun GameHubScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Geri") }
+            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = copy.back) }
             Column(Modifier.weight(1f)) {
-                Text("Kur'an Oyunları", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Kısa turlar, gerçek sure bilgisi", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(copy.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(copy.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(Icons.Filled.SportsEsports, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(12.dp))
@@ -125,12 +132,12 @@ fun GameHubScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
             loading -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 CircularProgressIndicator()
                 Spacer(Modifier.height(12.dp))
-                Text("Sureler hazırlanıyor…")
+                Text(copy.loading)
             }
             loadError || surahs.isEmpty() -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text("Oyun soruları yüklenemedi. İnternet bağlantını kontrol edip yeniden dene.", textAlign = TextAlign.Center)
+                Text(copy.error, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { loadError = false; retryKey += 1 }) { Text("Yeniden dene") }
+                Button(onClick = { loadError = false; retryKey += 1 }) { Text(copy.retry) }
             }
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -140,14 +147,16 @@ fun GameHubScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                            Text("Bir tur seç", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(copy.chooseMode, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(10.dp))
                             GameMode.entries.forEach { option ->
                                 val active = option == mode
+                                val modeLabel = copy.modeTitle(option)
+                                val modeHint = copy.modeHint(option)
                                 if (active) FilledTonalButton(onClick = { mode = option; startGame() }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("${option.title}  ·  ${option.hint}", textAlign = TextAlign.Center)
+                                    Text("$modeLabel  ·  $modeHint", textAlign = TextAlign.Center)
                                 } else OutlinedButton(onClick = { mode = option; startGame() }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("${option.title}  ·  ${option.hint}", textAlign = TextAlign.Center)
+                                    Text("$modeLabel  ·  $modeHint", textAlign = TextAlign.Center)
                                 }
                                 Spacer(Modifier.height(6.dp))
                             }
@@ -157,24 +166,30 @@ fun GameHubScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
 
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatCard("Puan", "$score", Icons.Filled.EmojiEvents, Modifier.weight(1f))
-                        StatCard("Seri", "$streak", Icons.Filled.Stars, Modifier.weight(1f))
-                        StatCard("Tur", if (finished) "10/10" else "$round/10", Icons.Filled.CheckCircle, Modifier.weight(1f))
+                        StatCard(copy.score, "$score", Icons.Filled.EmojiEvents, Modifier.weight(1f))
+                        StatCard(copy.streak, "$streak", Icons.Filled.Stars, Modifier.weight(1f))
+                        StatCard(copy.round, if (finished) "10/10" else "$round/10", Icons.Filled.CheckCircle, Modifier.weight(1f))
                     }
                 }
 
                 item {
                     Card {
                         Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(if (finished) "Tur tamamlandı!" else question?.prompt ?: "Oyuna başlamak için bir tur seç", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (finished) copy.completed
+                                else question?.let { gameQuestionText(it, mode, surahs, language, translatedNames, copy) } ?: copy.ready,
+                                style = MaterialTheme.typography.titleLarge,
+                                textAlign = TextAlign.Center,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                             if (finished) {
                                 Spacer(Modifier.height(8.dp))
-                                Text("10 soruda $score puan · En iyi seri $bestStreak", textAlign = TextAlign.Center)
+                                Text(copy.summary.replace("{score}", score.toString()).replace("{streak}", bestStreak.toString()), textAlign = TextAlign.Center)
                                 Spacer(Modifier.height(12.dp))
                                 Button(onClick = ::startGame) {
                                     Icon(Icons.Filled.Refresh, contentDescription = null)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Tekrar oyna")
+                                    Text(copy.playAgain)
                                 }
                             }
                         }
@@ -188,7 +203,7 @@ fun GameHubScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                         val isSelected = selected == option.number
                         val label = when (mode) {
                             GameMode.NUMBER -> option.number.toString()
-                            else -> "${option.number}.  ${option.englishName}"
+                            GameMode.NAME, GameMode.ORDER, GameMode.VERSE_COUNT -> "${option.number}.  ${gameSurahName(option, language, translatedNames)}"
                         }
                         val container = when {
                             answered && correct -> MaterialTheme.colorScheme.tertiaryContainer
@@ -214,15 +229,154 @@ fun GameHubScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                 if (selected != null && !finished) {
                     item {
                         val wasCorrect = selected == question?.answerNumber
-                        Text(if (wasCorrect) "Doğru! Güzel gidiyorsun." else "Doğru cevap: ${question?.choices?.firstOrNull { it.number == question?.answerNumber }?.let { "${it.number}. ${it.englishName}" }.orEmpty()}", color = if (wasCorrect) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                        Text(
+                            if (wasCorrect) copy.correct
+                            else copy.correctAnswer.replace("{answer}", question?.choices?.firstOrNull { it.number == question?.answerNumber }
+                                ?.let { "${it.number}. ${gameSurahName(it, language, translatedNames)}" }.orEmpty()),
+                            color = if (wasCorrect) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center,
+                        )
                         Button(onClick = { if (round >= 10) finished = true else { round += 1; newQuestion() } }, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (round >= 10) "Sonuçları gör" else "Sonraki soru")
+                            Text(if (round >= 10) copy.showResults else copy.nextQuestion)
                         }
                     }
                 }
             }
         }
     }
+}
+
+private fun gameSurahName(surah: Surah, language: AppLanguage, translatedNames: Map<Int, String>): String =
+    when (language) {
+        AppLanguage.ARABIC -> surah.name
+        AppLanguage.TURKISH -> localizedSurahName(surah.number, surah.englishName, language)
+        else -> localizedSurahMeaning(surah.number, surah.englishNameTranslation, language, translatedNames)
+    }
+
+private fun gameQuestionText(
+    question: GameQuestion,
+    mode: GameMode,
+    surahs: List<Surah>,
+    language: AppLanguage,
+    translatedNames: Map<Int, String>,
+    copy: GameCopy,
+): String {
+    val base = surahs.firstOrNull { it.number == question.baseSurahNumber } ?: return copy.ready
+    return when (mode) {
+        GameMode.NUMBER -> copy.promptNumber.replace("{name}", gameSurahName(base, language, translatedNames))
+        GameMode.NAME -> copy.promptName.replace("{number}", base.number.toString())
+        GameMode.ORDER -> copy.promptOrder.replace("{name}", gameSurahName(base, language, translatedNames))
+        GameMode.VERSE_COUNT -> copy.promptVerseCount.replace("{count}", base.numberOfAyahs.toString())
+    }
+}
+
+private data class GameCopy(
+    val back: String, val title: String, val subtitle: String, val loading: String, val error: String,
+    val retry: String, val chooseMode: String, val score: String, val streak: String, val round: String,
+    val completed: String, val summary: String, val playAgain: String, val ready: String, val correct: String,
+    val correctAnswer: String, val showResults: String, val nextQuestion: String,
+    val numberTitle: String, val numberHint: String, val nameTitle: String, val nameHint: String,
+    val orderTitle: String, val orderHint: String, val countTitle: String, val countHint: String,
+    val promptNumber: String, val promptName: String, val promptOrder: String, val promptVerseCount: String,
+) {
+    fun modeTitle(mode: GameMode) = when (mode) {
+        GameMode.NUMBER -> numberTitle
+        GameMode.NAME -> nameTitle
+        GameMode.ORDER -> orderTitle
+        GameMode.VERSE_COUNT -> countTitle
+    }
+    fun modeHint(mode: GameMode) = when (mode) {
+        GameMode.NUMBER -> numberHint
+        GameMode.NAME -> nameHint
+        GameMode.ORDER -> orderHint
+        GameMode.VERSE_COUNT -> countHint
+    }
+}
+
+private fun gameCopy(language: AppLanguage): GameCopy = when (language) {
+    AppLanguage.TURKISH -> GameCopy(
+        "Geri", "Kur'an Oyunları", "Kısa turlar, gerçek sure bilgisi", "Sureler hazırlanıyor…",
+        "Oyun soruları yüklenemedi. İnternet bağlantını kontrol edip yeniden dene.", "Yeniden dene", "Bir tur seç",
+        "Puan", "Seri", "Tur", "Tur tamamlandı!", "10 soruda {score} puan · En iyi seri {streak}", "Tekrar oyna",
+        "Başlamak için bir tur seç", "Doğru! Güzel gidiyorsun.", "Doğru cevap: {answer}", "Sonuçları gör", "Sonraki soru",
+        "Sure numarası", "Sure adını gör, numarasını bul.", "Sureyi bul", "Sure numarasını gör, adını seç.",
+        "Sure sırası", "Sonraki sureyi bul.", "Ayet sayısı", "Ayet sayısına göre sureyi bul.",
+        "{name} suresi kaçıncı sırada?", "{number}. sure hangisidir?", "{name} suresinden sonra hangisi gelir?",
+        "{count} ayeti olan sure hangisidir?",
+    )
+    AppLanguage.ENGLISH -> GameCopy(
+        "Back", "Quran Games", "Quick rounds, real surah knowledge", "Preparing surahs…",
+        "Could not load the questions. Check your connection and try again.", "Try again", "Choose a game",
+        "Score", "Streak", "Round", "Round complete!", "{score} points in 10 questions · Best streak {streak}", "Play again",
+        "Choose a game to begin", "Correct! Keep it up.", "Correct answer: {answer}", "See results", "Next question",
+        "Surah number", "See a surah name and find its number.", "Name the surah", "See a number and choose its surah.",
+        "Surah order", "Find the surah that comes next.", "Verse count", "Identify a surah by its verse count.",
+        "What is the number of {name}?", "Which surah is number {number}?", "Which surah follows {name}?",
+        "Which surah has {count} verses?",
+    )
+    AppLanguage.ARABIC -> GameCopy(
+        "رجوع", "ألعاب القرآن", "جولات قصيرة لاختبار معرفتك بالسور", "جارٍ تجهيز السور…",
+        "تعذر تحميل الأسئلة. تحقق من اتصالك وحاول مجددًا.", "حاول مجددًا", "اختر لعبة",
+        "النقاط", "الإجابات المتتالية", "الجولة", "اكتملت الجولة!", "{score} نقطة في ١٠ أسئلة · أفضل سلسلة {streak}", "العب مجددًا",
+        "اختر لعبة للبدء", "إجابة صحيحة! أحسنت.", "الإجابة الصحيحة: {answer}", "عرض النتيجة", "السؤال التالي",
+        "رقم السورة", "اعرف اسم السورة واختر رقمها.", "اختر السورة", "اختر السورة المطابقة للرقم.",
+        "ترتيب السور", "اختر السورة التالية.", "عدد الآيات", "اعرف السورة من عدد آياتها.",
+        "ما رقم سورة {name}؟", "ما السورة رقم {number}؟", "ما السورة التي تأتي بعد {name}؟",
+        "أي سورة فيها {count} آية؟",
+    )
+    AppLanguage.GERMAN -> GameCopy(
+        "Zurück", "Koran-Spiele", "Kurze Runden mit echtem Surah-Wissen", "Suren werden vorbereitet…",
+        "Fragen konnten nicht geladen werden. Prüfe die Verbindung und versuche es erneut.", "Erneut versuchen", "Spiel auswählen",
+        "Punkte", "Serie", "Runde", "Runde abgeschlossen!", "{score} Punkte in 10 Fragen · Beste Serie {streak}", "Nochmal spielen",
+        "Wähle ein Spiel zum Starten", "Richtig! Weiter so.", "Richtige Antwort: {answer}", "Ergebnis ansehen", "Nächste Frage",
+        "Surah-Nummer", "Finde die Nummer zum Namen der Sure.", "Sure erkennen", "Wähle die Sure zur Nummer.",
+        "Surah-Reihenfolge", "Finde die folgende Sure.", "Versanzahl", "Erkenne die Sure an ihrer Versanzahl.",
+        "Welche Nummer hat {name}?", "Welche Sure ist Nummer {number}?", "Welche Sure folgt auf {name}?",
+        "Welche Sure hat {count} Verse?",
+    )
+    AppLanguage.FRENCH -> GameCopy(
+        "Retour", "Jeux du Coran", "Des manches rapides pour apprendre les sourates", "Préparation des sourates…",
+        "Impossible de charger les questions. Vérifiez la connexion puis réessayez.", "Réessayer", "Choisir un jeu",
+        "Score", "Série", "Manche", "Manche terminée !", "{score} points en 10 questions · Meilleure série {streak}", "Rejouer",
+        "Choisissez un jeu pour commencer", "Bonne réponse ! Continuez.", "Bonne réponse : {answer}", "Voir le résultat", "Question suivante",
+        "Numéro de sourate", "Trouvez le numéro à partir du nom.", "Nom de la sourate", "Choisissez la sourate correspondant au numéro.",
+        "Ordre des sourates", "Trouvez la sourate suivante.", "Nombre de versets", "Reconnaissez la sourate à son nombre de versets.",
+        "Quel est le numéro de {name} ?", "Quelle sourate porte le numéro {number} ?", "Quelle sourate vient après {name} ?",
+        "Quelle sourate compte {count} versets ?",
+    )
+    AppLanguage.UZBEK -> GameCopy(
+        "Orqaga", "Qur'on o‘yinlari", "Qisqa raundlarda suralar haqidagi bilimingizni sinang", "Suralar tayyorlanmoqda…",
+        "Savollarni yuklab bo‘lmadi. Internetni tekshirib, qayta urinib ko‘ring.", "Qayta urinish", "O‘yin turini tanlang",
+        "Ball", "Ketma-ket", "Raund", "Raund tugadi!", "10 savolda {score} ball · Eng yaxshi ketma-ketlik {streak}", "Qayta o‘ynash",
+        "Boshlash uchun o‘yin tanlang", "To‘g‘ri! Davom eting.", "To‘g‘ri javob: {answer}", "Natijani ko‘rish", "Keyingi savol",
+        "Sura raqami", "Sura nomidan uning raqamini toping.", "Surani toping", "Raqamga mos surani tanlang.",
+        "Suralar tartibi", "Keyingi surani toping.", "Oyatlar soni", "Oyatlar sonidan surani aniqlang.",
+        "{name} surasi nechanchi?", "{number}-sura qaysi?", "{name} surasidan keyin qaysi sura keladi?",
+        "Qaysi surada {count} ta oyat bor?",
+    )
+    AppLanguage.KYRGYZ -> GameCopy(
+        "Артка", "Куран оюндары", "Кыска оюндарда сүрөлөр боюнча билимиңизди сынаңыз", "Сүрөлөр даярдалууда…",
+        "Суроолор жүктөлгөн жок. Интернетти текшерип, кайра аракет кылыңыз.", "Кайра аракет кылуу", "Оюнду тандаңыз",
+        "Упай", "Катарынан", "Раунд", "Раунд аяктады!", "10 суроодо {score} упай · Эң мыкты катар {streak}", "Кайра ойноо",
+        "Баштоо үчүн оюн тандаңыз", "Туура! Улантыңыз.", "Туура жооп: {answer}", "Жыйынтыкты көрүү", "Кийинки суроо",
+        "Сүрөнүн номери", "Сүрөнүн атынан номерин табыңыз.", "Сүрөнү табыңыз", "Номерге туура келген сүрөнү тандаңыз.",
+        "Сүрөлөрдүн ирети", "Кийинки сүрөнү табыңыз.", "Аяттардын саны", "Аяттардын саны боюнча сүрөнү табыңыз.",
+        "{name} сүрөсү канчанчы?", "{number}-сүрө кайсы?", "{name} сүрөсүнөн кийин кайсы сүрө келет?",
+        "Кайсы сүрөдө {count} аят бар?",
+    )
+    AppLanguage.TURKMEN -> GameCopy(
+        "Yza", "Gurhan oýunlary", "Gysga tapgyrlarda süreler baradaky bilimiňizi synaň", "Süreler taýýarlanýar…",
+        "Soraglary ýükläp bolmady. Interneti barlap, gaýtadan synanyşyň.", "Gaýtadan synanyş", "Oýun saýlaň",
+        "Bal", "Yzygiderli", "Tapgyr", "Tapgyr tamamlandy!", "10 soragda {score} bal · Iň gowy tapgyr {streak}", "Gaýtadan oýna",
+        "Başlamak üçin oýun saýlaň", "Dogry! Dowam ediň.", "Dogry jogap: {answer}", "Netijäni gör", "Indiki sorag",
+        "Süre belgisi", "Süre adyndan belgisini tapyň.", "Süreni tap", "Belgä laýyk süreni saýlaň.",
+        "Süreleriň tertibi", "Indiki süreni tapyň.", "Aýat sany", "Aýat sany boýunça süreni anyklaň.",
+        "{name} süresi näçenji?", "{number}-nji süre haýsy?", "{name} süresinden soň haýsy süre gelýär?",
+        "Haýsy sürede {count} aýat bar?",
+    )
 }
 
 @Composable

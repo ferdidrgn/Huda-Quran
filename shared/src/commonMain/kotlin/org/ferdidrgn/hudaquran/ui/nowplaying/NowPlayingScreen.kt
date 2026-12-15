@@ -3,6 +3,11 @@ package org.ferdidrgn.hudaquran.ui.nowplaying
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +35,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -71,6 +78,7 @@ import org.ferdidrgn.hudaquran.audio.PlaybackMode
 import org.ferdidrgn.hudaquran.audio.PlaybackStatus
 import org.ferdidrgn.hudaquran.audio.cast.CastRouteButton
 import org.ferdidrgn.hudaquran.data.repository.RecitationVerseTiming
+import org.ferdidrgn.hudaquran.data.local.AppLanguage
 import org.ferdidrgn.hudaquran.di.AppContainer
 import org.ferdidrgn.hudaquran.domain.model.Ayah
 import org.ferdidrgn.hudaquran.domain.model.localizedSurahName
@@ -97,7 +105,7 @@ fun NowPlayingScreen(modifier: Modifier = Modifier, onClose: () -> Unit) {
     val reducedMotion by preferences.reducedMotion.collectAsState()
     val loop by playback.recitationLoop.collectAsState()
     val sleepSeconds by playback.sleepSeconds.collectAsState()
-    val turkish = appLanguage.code == "tr"
+    val copy = nowPlayingCopy(appLanguage)
     val strings = LocalStrings.current
 
     val current = nowPlaying
@@ -274,13 +282,19 @@ fun NowPlayingScreen(modifier: Modifier = Modifier, onClose: () -> Unit) {
 
         Spacer(Modifier.height(24.dp))
 
-        Text(
-            title,
-            style = MaterialTheme.typography.headlineMedium,
-            fontSize = 22.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        AnimatedContent(
+            targetState = title,
+            transitionSpec = { (fadeIn(tween(220)) + scaleIn(initialScale = 0.97f, animationSpec = tween(220))) togetherWith fadeOut(tween(120)) },
+            label = "now-playing-title",
+        ) { visibleTitle ->
+            Text(
+                visibleTitle,
+                style = MaterialTheme.typography.headlineMedium,
+                fontSize = 22.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             reciterName,
@@ -289,6 +303,44 @@ fun NowPlayingScreen(modifier: Modifier = Modifier, onClose: () -> Unit) {
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
+
+        Spacer(Modifier.height(14.dp))
+        GlassSurface(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                AnimatedContent(
+                    targetState = isPlaying,
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                    label = "playback-status",
+                ) { active ->
+                    Text(
+                        if (active) copy.playing else copy.paused,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                if (current.mode == PlaybackMode.AYAH_QUEUE && current.queue.isNotEmpty()) {
+                    Text(
+                        copy.verseProgress
+                            .replace("{current}", (current.currentIndex + 1).toString())
+                            .replace("{total}", current.queue.size.toString()),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (hasNext) {
+                val nextAyah = if (nextTiming != null) nextTiming.verse else current.queue.getOrNull(current.currentIndex + 1)?.numberInSurah
+                nextAyah?.let { nextNumber ->
+                    Text(
+                        copy.nextVerse.replace("{number}", nextNumber.toString()),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
+            }
+        }
 
         if (playerState.currentUrl?.let {
                 it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
@@ -348,19 +400,19 @@ fun NowPlayingScreen(modifier: Modifier = Modifier, onClose: () -> Unit) {
         }
         if (timeline != null) {
             Text(
-                if (turkish) "Kıraat zamanları · Quran Foundation" else "Recitation timings · Quran Foundation",
+                copy.recitationTimings,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp),
             )
             OutlinedButton(onClick = { showVersePicker = true }) {
-                Text(if (turkish) "Ayete git" else "Go to verse")
+                Text(copy.goToVerse)
             }
             if (showVersePicker) {
                 val verseListState = rememberLazyListState(timelineIndex.coerceAtLeast(0))
                 AlertDialog(
                     onDismissRequest = { showVersePicker = false },
-                    title = { Text(if (turkish) "Ayete git" else "Go to verse") },
+                    title = { Text(copy.goToVerse) },
                     text = {
                         LazyColumn(Modifier.heightIn(max = 320.dp), state = verseListState) {
                             items(timeline.timings, key = { it.verse }) { timing ->
@@ -379,7 +431,7 @@ fun NowPlayingScreen(modifier: Modifier = Modifier, onClose: () -> Unit) {
                     },
                     confirmButton = {
                         TextButton(onClick = { showVersePicker = false }) {
-                            Text(if (turkish) "Kapat" else "Close")
+                            Text(copy.close)
                         }
                     },
                 )
@@ -442,6 +494,11 @@ fun NowPlayingScreen(modifier: Modifier = Modifier, onClose: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            TransportButton(size = 48.dp, enabled = hasDuration, onClick = {
+                playback.seekTo((playerState.positionMs - 10_000L).coerceAtLeast(0L))
+            }) {
+                Icon(Icons.Filled.Replay10, contentDescription = copy.rewind10, modifier = Modifier.size(24.dp))
+            }
             TransportButton(size = 48.dp, enabled = hasPrevious, onClick = {
                 if (previousTiming != null) playback.seekTo(previousTiming.startMs) else playback.skipPrevious()
             }) {
@@ -463,6 +520,11 @@ fun NowPlayingScreen(modifier: Modifier = Modifier, onClose: () -> Unit) {
                 if (nextTiming != null) playback.seekTo(nextTiming.startMs) else playback.skipNext()
             }) {
                 Icon(Icons.Filled.SkipNext, contentDescription = strings.cdNext, modifier = Modifier.size(24.dp))
+            }
+            TransportButton(size = 48.dp, enabled = hasDuration, onClick = {
+                playback.seekTo((playerState.positionMs + 10_000L).coerceAtMost(playerState.durationMs))
+            }) {
+                Icon(Icons.Filled.FastForward, contentDescription = copy.forward10, modifier = Modifier.size(24.dp))
             }
         }
 
@@ -493,34 +555,34 @@ fun NowPlayingScreen(modifier: Modifier = Modifier, onClose: () -> Unit) {
         }
 
         Spacer(Modifier.height(12.dp))
-        if (current.mode == PlaybackMode.WHOLE_SURAH && playerState.durationMs >= 3_000) {
+        if (playerState.durationMs >= 3_000) {
             val currentLoop = loop
             val activeEnd = currentLoop?.endMs
             GlassSurface(modifier = Modifier.fillMaxWidth()) {
-                Text(if (turkish) "Bölüm tekrarı (A–B)" else "Repeat a section (A–B)", style = MaterialTheme.typography.titleMedium)
+                Text(copy.loopTitle, style = MaterialTheme.typography.titleMedium)
                 Text(
                     when {
                         activeEnd != null -> "A  ${formatMillis(currentLoop.startMs)}    B  ${formatMillis(activeEnd)}"
-                        currentLoop != null -> if (turkish) "A  ${formatMillis(currentLoop.startMs)} · B için ileri sar veya dinlemeye devam et." else "A  ${formatMillis(currentLoop.startMs)} · Seek or keep listening to set B."
-                        else -> if (turkish) "Tekrarlamak istediğin bölümün başlangıcını ve bitişini işaretle." else "Mark the start and end of the section you want to repeat."
+                        currentLoop != null -> copy.loopEndHint.replace("{time}", formatMillis(currentLoop.startMs))
+                        else -> copy.loopHint
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (currentLoop == null) {
                     OutlinedButton(
                         onClick = playback::markRecitationLoopStart,
-                        enabled = !isDragging && playerState.positionMs < playerState.durationMs - 2_000,
-                    ) { Text(if (turkish) "Başlangıcı işaretle (A)" else "Mark start (A)") }
+                        enabled = !isDragging && playerState.positionMs < playerState.durationMs - 500,
+                    ) { Text(copy.markStart) }
                 } else {
                     if (activeEnd == null) {
                         OutlinedButton(
                             onClick = playback::markRecitationLoopEnd,
                             enabled = !isDragging && playerState.positionMs in
-                                (currentLoop.startMs + 1_000)..(playerState.durationMs - 1_000),
-                        ) { Text(if (turkish) "Bitişi işaretle (B)" else "Mark end (B)") }
+                                (currentLoop.startMs + 500)..(playerState.durationMs - 100),
+                        ) { Text(copy.markEnd) }
                     }
                     OutlinedButton(onClick = playback::clearRecitationLoop) {
-                        Text(if (turkish) "İşaretleri temizle" else "Clear markers")
+                        Text(copy.clearMarkers)
                     }
                 }
             }
@@ -528,18 +590,18 @@ fun NowPlayingScreen(modifier: Modifier = Modifier, onClose: () -> Unit) {
         }
 
         GlassSurface(modifier = Modifier.fillMaxWidth()) {
-            Text(if (turkish) "Uyku zamanlayıcısı" else "Sleep timer", style = MaterialTheme.typography.titleMedium)
+            Text(copy.sleepTimer, style = MaterialTheme.typography.titleMedium)
             val remaining = sleepSeconds
             if (remaining != null) {
                 Text(formatMillis(remaining * 1_000L), style = MaterialTheme.typography.bodyLarge)
                 OutlinedButton(onClick = playback::cancelSleepTimer) {
-                    Text(if (turkish) "Zamanlayıcıyı iptal et" else "Cancel timer")
+                    Text(copy.cancelTimer)
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(15, 30, 60).forEach { minutes ->
                         OutlinedButton(onClick = { playback.startSleepTimer(minutes) }) {
-                            Text(if (turkish) "$minutes dk" else "$minutes min")
+                            Text("$minutes ${copy.minutes}")
                         }
                     }
                 }
@@ -559,6 +621,86 @@ private data class TimedChapter(
         val found = timings.binarySearchBy(positionMs) { it.startMs }
         return if (found >= 0) found else -found - 2
     }
+}
+
+private data class NowPlayingCopy(
+    val playing: String,
+    val paused: String,
+    val verseProgress: String,
+    val nextVerse: String,
+    val recitationTimings: String,
+    val goToVerse: String,
+    val close: String,
+    val rewind10: String,
+    val forward10: String,
+    val loopTitle: String,
+    val loopEndHint: String,
+    val loopHint: String,
+    val markStart: String,
+    val markEnd: String,
+    val clearMarkers: String,
+    val sleepTimer: String,
+    val cancelTimer: String,
+    val minutes: String,
+)
+
+private fun nowPlayingCopy(language: AppLanguage): NowPlayingCopy = when (language) {
+    AppLanguage.TURKISH -> NowPlayingCopy(
+        "Çalıyor", "Duraklatıldı", "Ayet {current} / {total}", "Sıradaki ayet · {number}",
+        "Kıraat zamanları · Quran Foundation", "Ayete git", "Kapat", "10 saniye geri sar", "10 saniye ileri al",
+        "Bölüm tekrarı (A–B)", "A  {time} · B noktasını koymak için ilerlet veya dinlemeye devam et.",
+        "Tekrarlamak istediğin bölümün başlangıcını ve bitişini işaretle.", "Başlangıcı işaretle (A)",
+        "Bitişi işaretle (B)", "İşaretleri temizle", "Uyku zamanlayıcısı", "Zamanlayıcıyı iptal et", "dk",
+    )
+    AppLanguage.ENGLISH -> NowPlayingCopy(
+        "Playing", "Paused", "Verse {current} / {total}", "Up next · verse {number}",
+        "Recitation timings · Quran Foundation", "Go to verse", "Close", "Rewind 10 seconds", "Forward 10 seconds",
+        "Repeat a section (A–B)", "A  {time} · seek or keep listening to set B.",
+        "Mark the start and end of the section you want to repeat.", "Mark start (A)", "Mark end (B)",
+        "Clear markers", "Sleep timer", "Cancel timer", "min",
+    )
+    AppLanguage.ARABIC -> NowPlayingCopy(
+        "قيد التشغيل", "متوقف مؤقتًا", "الآية {current} / {total}", "التالي · الآية {number}",
+        "توقيت التلاوة · Quran Foundation", "انتقل إلى آية", "إغلاق", "إرجاع ١٠ ثوانٍ", "تقديم ١٠ ثوانٍ",
+        "تكرار مقطع (أ–ب)", "أ  {time} · حرّك الشريط أو واصل الاستماع لتحديد ب.",
+        "حدّد بداية المقطع ونهايته لتكراره.", "تحديد البداية (أ)", "تحديد النهاية (ب)",
+        "مسح العلامات", "مؤقت النوم", "إلغاء المؤقت", "دقيقة",
+    )
+    AppLanguage.GERMAN -> NowPlayingCopy(
+        "Wiedergabe", "Pausiert", "Vers {current} / {total}", "Als Nächstes · Vers {number}",
+        "Rezitationszeiten · Quran Foundation", "Zu Vers springen", "Schließen", "10 Sekunden zurück", "10 Sekunden vor",
+        "Abschnitt wiederholen (A–B)", "A  {time} · vorspulen oder weiterhören, um B festzulegen.",
+        "Markiere Anfang und Ende des Abschnitts, den du wiederholen möchtest.", "Anfang markieren (A)", "Ende markieren (B)",
+        "Markierungen löschen", "Sleep-Timer", "Timer abbrechen", "Min.",
+    )
+    AppLanguage.FRENCH -> NowPlayingCopy(
+        "Lecture", "En pause", "Verset {current} / {total}", "À suivre · verset {number}",
+        "Repères de récitation · Quran Foundation", "Aller au verset", "Fermer", "Reculer de 10 s", "Avancer de 10 s",
+        "Répéter un passage (A–B)", "A  {time} · avancez ou continuez l’écoute pour définir B.",
+        "Marquez le début et la fin du passage à répéter.", "Marquer le début (A)", "Marquer la fin (B)",
+        "Effacer les repères", "Minuteur de sommeil", "Annuler le minuteur", "min",
+    )
+    AppLanguage.UZBEK -> NowPlayingCopy(
+        "Ijro etilmoqda", "To‘xtatildi", "Oyat {current} / {total}", "Keyingi oyat · {number}",
+        "Qiroat vaqtlari · Quran Foundation", "Oyatga o‘tish", "Yopish", "10 soniya orqaga", "10 soniya oldinga",
+        "Bo‘limni takrorlash (A–B)", "A  {time} · B nuqtasini belgilash uchun oldinga o‘ting yoki tinglashda davom eting.",
+        "Takrorlanadigan bo‘limning boshlanishi va tugashini belgilang.", "Boshlanishini belgilash (A)", "Tugashini belgilash (B)",
+        "Belgilarni tozalash", "Uyqu taymeri", "Taymerni bekor qilish", "daq.",
+    )
+    AppLanguage.KYRGYZ -> NowPlayingCopy(
+        "Ойнотулууда", "Токтотулду", "Аят {current} / {total}", "Кийинки аят · {number}",
+        "Кыраат убакыттары · Quran Foundation", "Аятка өтүү", "Жабуу", "10 секунд артка", "10 секунд алдыга",
+        "Бөлүктү кайталоо (A–B)", "A  {time} · B чекитин коюу үчүн алдыга жылдырыңыз же угууну улантыңыз.",
+        "Кайталана турган бөлүктүн башын жана аягын белгилеңиз.", "Башын белгилөө (A)", "Аягын белгилөө (B)",
+        "Белгилерди тазалоо", "Уйку таймери", "Таймерди жокко чыгаруу", "мүн.",
+    )
+    AppLanguage.TURKMEN -> NowPlayingCopy(
+        "Açylýar", "Duruzylan", "Aýat {current} / {total}", "Indiki aýat · {number}",
+        "Kyraat wagtlary · Quran Foundation", "Aýada geç", "Ýap", "10 sekunt yza", "10 sekunt öňe",
+        "Bölümi gaýtala (A–B)", "A  {time} · B nokadyny bellemek üçin öňe geçiň ýa-da diňlemegi dowam ediň.",
+        "Gaýtalanjak bölümiň başyny we soňuny belläň.", "Başyny bellemek (A)", "Soňuny bellemek (B)",
+        "Bellikleri aýyr", "Uky taýmeri", "Taýmeri ýatyr", "min",
+    )
 }
 
 @Composable

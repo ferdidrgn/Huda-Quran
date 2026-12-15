@@ -285,7 +285,7 @@ fun OfflineContentScreen(
             )
             if (verifiedRecordings.isNotEmpty()) {
                 GlassSurface(modifier = Modifier.fillMaxWidth(), ornament = true) {
-                    Text("Vaktelya doğrulanmış yerel kayıtları", style = MaterialTheme.typography.titleSmall)
+                    Text("İlham Koleksiyonu · yerel kayıtlar", style = MaterialTheme.typography.titleSmall)
                     Text(
                         "Bu kayıtlar APK içinde bulunduğu için ağ olmadan önizlenebilir. Bu liste tam kıraatçı kataloğu değildir.",
                         style = MaterialTheme.typography.bodySmall,
