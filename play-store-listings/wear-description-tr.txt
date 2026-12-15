@@ -1,0 +1,9 @@
+Wear OS için Huda Kur'an
+
+Kur'an'ı saatinizden okuyun: 114 sureyi veya 30 cüzü açın, ayetleri Arapça aslı ve seçtiğiniz mealle görüntüleyin, küçük ekran için hazırlanmış sayfalarda ilerleyin.
+
+Farklı kıraatçılar arasından seçim yapıp sure veya cüz dinlemeyi başlatın. Ses eşleşmiş Huda Quran telefon uygulamasında çalar; saatinizden oynatmayı kontrol edebilirsiniz ve ses arka planda devam eder.
+
+Kur'an oynatıcısına, Zikirmatik'e ve namaz vakitlerine hızlı erişim için Huda Quran kartlarını saatinizin Wear OS kart döngüsüne ekleyin.
+
+Wear OS uygulaması, Android'deki Huda Quran telefon uygulamasıyla eşleşerek çalışır. Kur'an metni, mealler ve kıraatçi bilgileri eşleşmiş telefondan alınır; ses telefonda çalar ve arka planda devam edebilir.

@@ -23,6 +23,11 @@
             android:theme="@android:style/Theme.DeviceDefault" />
 
         <activity
+            android:name=".WearQuranActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault" />
+
+        <activity
             android:name=".WearPlaybackActivity"
             android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault">

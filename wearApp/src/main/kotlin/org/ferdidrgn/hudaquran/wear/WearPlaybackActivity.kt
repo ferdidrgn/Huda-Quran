@@ -86,6 +86,7 @@ class WearPlaybackActivity : ComponentActivity(), MessageClient.OnMessageReceive
                     onNext = { sendControl("next") },
                     onSeek = { delta -> sendControl("seek", delta.toString()) },
                     onOpenDhikr = { startActivity(Intent(this, WearDhikrActivity::class.java)) },
+                    onOpenQuran = { startActivity(Intent(this, WearQuranActivity::class.java)) },
                 )
             }
         }
@@ -213,6 +214,7 @@ private fun WearPlayerScreen(
     onNext: () -> Unit,
     onSeek: (Long) -> Unit,
     onOpenDhikr: () -> Unit,
+    onOpenQuran: () -> Unit,
 ) {
     val scrollState = rememberScrollState()
     val focusRequester = androidx.compose.runtime.remember { FocusRequester() }
@@ -324,6 +326,9 @@ private fun WearPlayerScreen(
         Spacer(Modifier.height(8.dp))
         Button(onClick = onOpenDhikr) {
             Text(stringResource(R.string.wear_dhikr_title))
+        }
+        Button(onClick = onOpenQuran) {
+            Text(stringResource(R.string.wear_quran_title))
         }
         }
         if (scrollState.maxValue > 0) {

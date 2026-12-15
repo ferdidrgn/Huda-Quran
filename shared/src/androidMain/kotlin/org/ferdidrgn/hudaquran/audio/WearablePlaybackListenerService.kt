@@ -10,7 +10,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.ferdidrgn.hudaquran.di.AppContainer
+import org.ferdidrgn.hudaquran.domain.model.QuranEditions
+import org.ferdidrgn.hudaquran.domain.model.SectionKind
 import org.json.JSONObject
+import org.json.JSONArray
 
 /**
  * Phone-side bridge for the Wear OS controller.
@@ -27,7 +30,117 @@ class WearablePlaybackListenerService : WearableListenerService() {
             STATE_REQUEST_PATH -> sendState(event.sourceNodeId)
             CONTROL_PATH -> handleControl(event)
             PRAYER_REQUEST_PATH -> sendPrayerTimes(event.sourceNodeId)
+            QURAN_REQUEST_PATH -> handleQuranRequest(event)
             else -> super.onMessageReceived(event)
+        }
+    }
+
+    /** Serves compact watch reading pages and starts recitation through the phone's media service. */
+    private fun handleQuranRequest(event: MessageEvent) {
+        val request = runCatching { JSONObject(String(event.data, Charsets.UTF_8)) }.getOrNull() ?: return
+        val requestId = request.optLong("requestId")
+        scope.launch {
+            val response = runCatching {
+                val repository = AppContainer.repository
+                val translation = AppContainer.preferences.selectedTranslation
+                when (request.optString("action")) {
+                    "catalog" -> {
+                        val surahs = repository.getSurahList()
+                        val reciters = runCatching { repository.getReciters() }
+                            .getOrDefault(QuranEditions.reciters)
+                        JSONObject()
+                            .put("ok", true)
+                            .put("surahs", JSONArray().apply {
+                                surahs.forEach { surah ->
+                                    put(JSONObject()
+                                        .put("number", surah.number)
+                                        .put("name", surah.name)
+                                        .put("englishName", surah.englishName)
+                                        .put("ayahCount", surah.numberOfAyahs))
+                                }
+                            })
+                            .put("reciters", JSONArray().apply {
+                                reciters.forEach { reciter ->
+                                    put(JSONObject()
+                                        .put("id", reciter.identifier)
+                                        .put("name", reciter.displayName))
+                                }
+                            })
+                    }
+                    "page" -> {
+                        val kind = request.optString("kind")
+                        val number = request.optInt("number")
+                        val offset = request.optInt("offset").coerceAtLeast(0)
+                        val verses: List<org.ferdidrgn.hudaquran.domain.model.Ayah>
+                        val title: String
+                        if (kind == "surah") {
+                            val detail = repository.getSurahDetail(number, translation, AppContainer.preferences.selectedReciter)
+                            verses = detail.ayahs
+                            title = "${detail.surah.number}. ${detail.surah.englishName}"
+                        } else {
+                            val detail = repository.getSectionDetail(
+                                SectionKind.JUZ,
+                                number,
+                                translation,
+                                AppContainer.preferences.selectedReciter,
+                            )
+                            verses = detail.ayahs
+                            title = "Cüz $number"
+                        }
+                        val page = verses.drop(offset).take(QURAN_PAGE_SIZE)
+                        JSONObject()
+                            .put("ok", true)
+                            .put("kind", kind)
+                            .put("number", number)
+                            .put("title", title)
+                            .put("offset", offset)
+                            .put("total", verses.size)
+                            .put("ayahs", JSONArray().apply {
+                                page.forEach { ayah ->
+                                    put(JSONObject()
+                                        .put("surah", ayah.surahNumber)
+                                        .put("surahName", ayah.surahName)
+                                        .put("number", ayah.numberInSurah)
+                                        .put("arabic", ayah.arabicText)
+                                        .put("translation", ayah.translationText))
+                                }
+                            })
+                    }
+                    "play" -> {
+                        val kind = request.optString("kind")
+                        val number = request.optInt("number")
+                        val reciterId = request.optString("reciterId")
+                            .ifBlank { AppContainer.preferences.selectedReciter }
+                        val detail = if (kind == "surah") {
+                            repository.getSurahDetail(number, translation, reciterId).let { surah ->
+                                surah.ayahs to surah.surah.englishName
+                            }
+                        } else {
+                            repository.getSectionDetail(SectionKind.JUZ, number, translation, reciterId).let { section ->
+                                section.ayahs to "Cüz $number"
+                            }
+                        }
+                        check(detail.first.isNotEmpty()) { "Bu bölümde çalınacak ayet bulunamadı." }
+                        val first = detail.first.first()
+                        AppContainer.playbackManager.playQueue(
+                            queue = detail.first,
+                            startIndex = 0,
+                            surahNumber = first.surahNumber,
+                            surahName = detail.second,
+                            reciterId = reciterId,
+                        )
+                        JSONObject().put("ok", true).put("action", "play").put("message", "Çalma telefonda başlatıldı.")
+                    }
+                    else -> JSONObject().put("ok", false).put("message", "İstek tanınmadı.")
+                }
+            }.getOrElse { error ->
+                Log.w(TAG, "Wear Quran request failed.", error)
+                JSONObject().put("ok", false).put("message", "Kur'an içeriği yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.")
+            }
+            response.put("requestId", requestId)
+            Wearable.getMessageClient(this@WearablePlaybackListenerService)
+                .sendMessage(event.sourceNodeId, QURAN_RESPONSE_PATH, response.toString().toByteArray(Charsets.UTF_8))
+                .addOnFailureListener { error -> Log.w(TAG, "Could not send Quran content to Wear OS.", error) }
         }
     }
 
@@ -138,5 +251,8 @@ class WearablePlaybackListenerService : WearableListenerService() {
         const val STATE_REQUEST_PATH = "/huda/audio/state-request"
         const val PRAYER_REQUEST_PATH = "/huda/prayer/times-request"
         const val PRAYER_STATE_PATH = "/huda/prayer/times-state"
+        const val QURAN_REQUEST_PATH = "/huda/quran/request"
+        const val QURAN_RESPONSE_PATH = "/huda/quran/response"
+        const val QURAN_PAGE_SIZE = 4
     }
 }
