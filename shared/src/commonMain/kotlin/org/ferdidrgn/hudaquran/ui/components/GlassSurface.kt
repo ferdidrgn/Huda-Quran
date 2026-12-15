@@ -24,6 +24,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
@@ -127,7 +128,12 @@ fun GlassSurface(
         base
             .hoverable(interactionSource)
             .pointerHoverIcon(PointerIcon.Hand)
-            .clickable(interactionSource = interactionSource, indication = indication, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onClick,
+            )
     } else {
         base
     }

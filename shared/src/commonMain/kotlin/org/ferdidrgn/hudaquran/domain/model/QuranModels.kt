@@ -130,6 +130,12 @@ object QuranEditions {
     const val DEFAULT_RECITER = "ar.abdullahbasfar"
     const val DEFAULT_TRANSLATION = "tr.diyanet"
 
+    // The verse-by-verse API catalogue is not a catalogue of complete surah MP3s.
+    // These two identifiers have all 114 chapters in the provider's by-surah index.
+    // Other reciters must use the ayah queue, whose URLs come from the edition API.
+    fun hasCompleteSurahRecording(reciter: String): Boolean =
+        reciter == "ar.abdullahbasfar" || reciter == "ar.alafasy"
+
     fun surahAudioUrl(surahNumber: Int, reciter: String = DEFAULT_RECITER): String =
         "https://cdn.islamic.network/quran/audio-surah/128/$reciter/$surahNumber.mp3"
 }

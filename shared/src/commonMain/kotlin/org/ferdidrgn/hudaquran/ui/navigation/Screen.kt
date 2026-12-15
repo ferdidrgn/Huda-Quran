@@ -25,6 +25,8 @@ sealed class Screen {
     data object SajdaAyahs : Screen()
     data class MushafPage(val pageNumber: Int) : Screen()
     data object Qibla : Screen()
+    data object NearbyMosques : Screen()
+    data object BarcodeProductLookup : Screen()
     data object EsmaulHusnaList : Screen()
     data class EsmaulHusnaDetail(val index: Int) : Screen()
     data object ZakatCalculator : Screen()

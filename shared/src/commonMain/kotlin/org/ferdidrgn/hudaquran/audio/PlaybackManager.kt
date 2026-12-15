@@ -15,6 +15,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import org.ferdidrgn.hudaquran.domain.model.Ayah
 import org.ferdidrgn.hudaquran.domain.model.TOTAL_MUSHAF_PAGES
 
@@ -32,10 +36,17 @@ private const val PAGE_TURN_PAUSE_MS = 900L
 
 /** A shorter breath when a new surah begins mid-page, so its announcement can be read. */
 private const val SURAH_CHANGE_PAUSE_MS = 600L
+private const val WHOLE_SURAH_RESUME_WRITE_INTERVAL_MS = 5_000L
+
+/** Bitrate fallback files are the same recording, so they share one resume identity. */
+internal fun wholeSurahResumeRecordingKey(url: String): String =
+    url.replace(Regex("""(/quran/audio(?:-surah)?/)\d+(/)"""), "$1{bitrate}$2")
 
 enum class PlaybackMode { AYAH_QUEUE, WHOLE_SURAH }
 
 data class PlaybackFailure(val reciterId: String?, val url: String)
+
+data class RecitationLoop(val url: String, val startMs: Long, val endMs: Long? = null)
 
 /** Pure guard for the loading watchdog; it must not fail a track that has already changed. */
 internal fun isStuckLoadingTrack(state: PlaybackState, stuckUrl: String?): Boolean =
@@ -90,7 +101,7 @@ sealed interface PlaybackEvent {
  * Owns the current playback queue/target independently of any screen's lifecycle, so
  * navigating away and back (or an OS media notification) always reflects the true state.
  */
-class PlaybackManager(private val player: AudioPlayer) {
+class PlaybackManager(private val player: AudioPlayer, initialSpeed: Float = 1f) {
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     private val _nowPlaying = MutableStateFlow<NowPlaying?>(null)
@@ -104,8 +115,17 @@ class PlaybackManager(private val player: AudioPlayer) {
     private val _repeatOne = MutableStateFlow(false)
     val repeatOne: StateFlow<Boolean> = _repeatOne.asStateFlow()
 
-    private val _speed = MutableStateFlow(1f)
+    private val _speed = MutableStateFlow(initialSpeed)
     val speed: StateFlow<Float> = _speed.asStateFlow()
+    var onSpeedChanged: ((Float) -> Unit)? = null
+
+    private val _recitationLoop = MutableStateFlow<RecitationLoop?>(null)
+    val recitationLoop: StateFlow<RecitationLoop?> = _recitationLoop.asStateFlow()
+    private var nextLoopSeek: TimeMark? = null
+
+    private val _sleepSeconds = MutableStateFlow<Int?>(null)
+    val sleepSeconds: StateFlow<Int?> = _sleepSeconds.asStateFlow()
+    private var sleepTimer: Job? = null
 
     private val _events = MutableSharedFlow<PlaybackEvent>(
         extraBufferCapacity = 16,
@@ -117,6 +137,22 @@ class PlaybackManager(private val player: AudioPlayer) {
     var pageTurnSoundEnabled: Boolean = true
 
     var onSaveProgress: ((surahNumber: Int, numberInSurah: Int, surahName: String) -> Unit)? = null
+    var onLoadWholeSurahResume: ((surahNumber: Int, reciterId: String, recordingKey: String) -> Long?)? = null
+    var onSaveWholeSurahResume: ((surahNumber: Int, reciterId: String, recordingKey: String, positionMs: Long) -> Unit)? = null
+    var onClearWholeSurahResume: ((surahNumber: Int, reciterId: String, recordingKey: String) -> Unit)? = null
+
+    private data class WholeSurahResumeSession(
+        val surahNumber: Int,
+        val reciterId: String,
+        val recordingKey: String,
+        val saveEnabled: Boolean,
+    )
+
+    private var wholeSurahResumeSession: WholeSurahResumeSession? = null
+    private var pendingResumeSeekMs: Long? = null
+    private var resumeSeekTargetMs: Long? = null
+    private var resumeSeekSettlingAt: TimeMark? = null
+    private var lastResumeWriteAt: TimeMark = TimeSource.Monotonic.markNow()
 
     private var loadingWatchdog: Job? = null
 
@@ -134,6 +170,18 @@ class PlaybackManager(private val player: AudioPlayer) {
     init {
         scope.launch {
             playerState.collect { state ->
+                val loop = _recitationLoop.value
+                if (loop != null) {
+                    if (loop.url != state.currentUrl || state.status == PlaybackStatus.ERROR) {
+                        clearRecitationLoop()
+                    } else if (state.status == PlaybackStatus.PLAYING &&
+                        loop.endMs?.let { state.positionMs >= it } == true &&
+                        nextLoopSeek?.hasPassedNow() != false
+                    ) {
+                        seekToLoopStart(loop)
+                    }
+                }
+                handleWholeSurahResume(state)
                 if (state.status == PlaybackStatus.COMPLETED) advance()
                 if (state.status == PlaybackStatus.ERROR) retryAtAnotherBitrate(state.currentUrl)
 
@@ -183,9 +231,7 @@ class PlaybackManager(private val player: AudioPlayer) {
 
     private fun failPlayback(url: String, reciterId: String?) {
         _lastFailure.value = PlaybackFailure(reciterId, url)
-        cancelFlowJobs()
-        player.stop()
-        _nowPlaying.value = null
+        stop()
     }
 
     fun clearLastFailure() {
@@ -204,6 +250,11 @@ class PlaybackManager(private val player: AudioPlayer) {
 
     fun playQueue(queue: List<Ayah>, startIndex: Int, surahNumber: Int, surahName: String, reciterId: String) {
         if (startIndex !in queue.indices) return
+        saveCurrentWholeSurahPosition()
+        wholeSurahResumeSession = null
+        pendingResumeSeekMs = null
+        resumeSeekTargetMs = null
+        clearRecitationLoop()
         cancelFlowJobs()
         _nowPlaying.value = NowPlaying(PlaybackMode.AYAH_QUEUE, queue, startIndex, surahNumber, surahName, reciterId)
         player.play(queue[startIndex].audioUrl)
@@ -227,6 +278,11 @@ class PlaybackManager(private val player: AudioPlayer) {
         loadPage: suspend (Int) -> List<Ayah>,
     ) {
         val target = pageAyahs.getOrNull(startIndex) ?: return
+        saveCurrentWholeSurahPosition()
+        wholeSurahResumeSession = null
+        pendingResumeSeekMs = null
+        resumeSeekTargetMs = null
+        clearRecitationLoop()
         pageLoader = loadPage
         val current = _nowPlaying.value
         val flow = current?.pageFlow
@@ -274,10 +330,26 @@ class PlaybackManager(private val player: AudioPlayer) {
     /** True while a page flow is waiting for the user (safety stop or a pause between ayahs). */
     fun isPageFlowHeld(): Boolean = _nowPlaying.value?.pageFlow?.heldAtIndex != null
 
-    fun playWholeSurah(surahNumber: Int, surahName: String, url: String, reciterId: String) {
+    fun playWholeSurah(
+        surahNumber: Int,
+        surahName: String,
+        url: String,
+        reciterId: String,
+        persistResume: Boolean = true,
+    ) {
+        saveCurrentWholeSurahPosition()
+        clearRecitationLoop()
         cancelFlowJobs()
         _lastFailure.value = null
         _nowPlaying.value = NowPlaying(PlaybackMode.WHOLE_SURAH, emptyList(), 0, surahNumber, surahName, reciterId)
+        val recordingKey = wholeSurahResumeRecordingKey(url)
+        wholeSurahResumeSession = WholeSurahResumeSession(surahNumber, reciterId, recordingKey, persistResume)
+        pendingResumeSeekMs = if (persistResume) {
+            runCatching { onLoadWholeSurahResume?.invoke(surahNumber, reciterId, recordingKey) }.getOrNull()
+        } else null
+        resumeSeekTargetMs = null
+        resumeSeekSettlingAt = null
+        lastResumeWriteAt = TimeSource.Monotonic.markNow()
         player.play(url)
         if (_speed.value != 1f) player.setPlaybackSpeed(_speed.value)
     }
@@ -334,6 +406,12 @@ class PlaybackManager(private val player: AudioPlayer) {
     }
 
     fun stop() {
+        saveCurrentWholeSurahPosition()
+        wholeSurahResumeSession = null
+        pendingResumeSeekMs = null
+        resumeSeekTargetMs = null
+        cancelSleepTimer()
+        clearRecitationLoop()
         cancelFlowJobs()
         player.stop()
         _nowPlaying.value = null
@@ -343,9 +421,131 @@ class PlaybackManager(private val player: AudioPlayer) {
         player.seekTo(positionMs)
     }
 
+    private fun handleWholeSurahResume(state: PlaybackState) {
+        val session = wholeSurahResumeSession ?: return
+        if (!session.saveEnabled || _nowPlaying.value?.let { it.mode == PlaybackMode.WHOLE_SURAH && it.surahNumber == session.surahNumber && it.reciterId == session.reciterId } != true) return
+        if (state.currentUrl == null || wholeSurahResumeRecordingKey(state.currentUrl) != session.recordingKey) return
+
+        if (state.status == PlaybackStatus.COMPLETED) {
+            runCatching { onClearWholeSurahResume?.invoke(session.surahNumber, session.reciterId, session.recordingKey) }
+            wholeSurahResumeSession = null
+            pendingResumeSeekMs = null
+            resumeSeekTargetMs = null
+            return
+        }
+        if (state.status != PlaybackStatus.PLAYING && state.status != PlaybackStatus.PAUSED) return
+        if (state.durationMs <= 0L) return
+
+        pendingResumeSeekMs?.let { savedPosition ->
+            pendingResumeSeekMs = null
+            val target = savedPosition.coerceAtMost((state.durationMs - 1_500L).coerceAtLeast(0L))
+            if (target > 1_500L) {
+                resumeSeekTargetMs = target
+                resumeSeekSettlingAt = TimeSource.Monotonic.markNow() + 10.seconds
+                runCatching { player.seekTo(target) }.onFailure {
+                    wholeSurahResumeSession = null
+                    resumeSeekTargetMs = null
+                }
+            }
+            return
+        }
+
+        resumeSeekTargetMs?.let { target ->
+            if (kotlin.math.abs(state.positionMs - target) > 3_000L) {
+                val settlingAt = resumeSeekSettlingAt
+                if (settlingAt?.hasPassedNow() != true) return
+                // A platform player may defer or reject a seek. Drop this session rather than
+                // overwrite the valid saved point with its still-zero startup position.
+                wholeSurahResumeSession = null
+                resumeSeekTargetMs = null
+                return
+            }
+            resumeSeekTargetMs = null
+            resumeSeekSettlingAt = null
+        }
+
+        val paused = state.status == PlaybackStatus.PAUSED
+        if (state.positionMs <= 0L || (!paused && lastResumeWriteAt.elapsedNow().inWholeMilliseconds < WHOLE_SURAH_RESUME_WRITE_INTERVAL_MS)) return
+        runCatching { onSaveWholeSurahResume?.invoke(session.surahNumber, session.reciterId, session.recordingKey, state.positionMs) }
+        lastResumeWriteAt = TimeSource.Monotonic.markNow()
+    }
+
+    private fun saveCurrentWholeSurahPosition() {
+        val state = playerState.value
+        val session = wholeSurahResumeSession ?: return
+        if (!session.saveEnabled || pendingResumeSeekMs != null || resumeSeekTargetMs != null ||
+            state.status == PlaybackStatus.ERROR || state.status == PlaybackStatus.COMPLETED ||
+            state.positionMs <= 0L || state.durationMs <= 0L
+        ) return
+        if (state.currentUrl?.let(::wholeSurahResumeRecordingKey) != session.recordingKey) return
+        runCatching { onSaveWholeSurahResume?.invoke(session.surahNumber, session.reciterId, session.recordingKey, state.positionMs) }
+        lastResumeWriteAt = TimeSource.Monotonic.markNow()
+    }
+
+    fun markRecitationLoopStart() {
+        val state = playerState.value
+        val url = state.currentUrl ?: return
+        if (_nowPlaying.value?.mode != PlaybackMode.WHOLE_SURAH ||
+            state.positionMs >= state.durationMs - 2_000
+        ) return
+        _recitationLoop.value = RecitationLoop(url, state.positionMs.coerceAtLeast(0L))
+    }
+
+    fun markRecitationLoopEnd() {
+        val state = playerState.value
+        val loop = _recitationLoop.value ?: return
+        if (state.currentUrl != loop.url ||
+            state.positionMs !in (loop.startMs + 1_000)..(state.durationMs - 1_000)
+        ) return
+        _recitationLoop.value = loop.copy(endMs = state.positionMs)
+        seekToLoopStart(loop)
+    }
+
+    private fun seekToLoopStart(loop: RecitationLoop) {
+        nextLoopSeek = TimeSource.Monotonic.markNow() + 1.seconds
+        runCatching { player.seekTo(loop.startMs) }.onFailure { clearRecitationLoop() }
+    }
+
+    fun clearRecitationLoop() {
+        _recitationLoop.value = null
+        nextLoopSeek = null
+    }
+
+    fun startSleepTimer(minutes: Int) {
+        require(minutes in 1..180)
+        if (_nowPlaying.value == null) return
+        cancelSleepTimer()
+        val deadline = TimeSource.Monotonic.markNow() + minutes.minutes
+        _sleepSeconds.value = minutes * 60
+        sleepTimer = scope.launch {
+            while (!deadline.hasPassedNow()) {
+                delay(1_000)
+                _sleepSeconds.value = ((-deadline.elapsedNow().inWholeMilliseconds + 999) / 1_000)
+                    .coerceAtLeast(0).toInt()
+            }
+            _sleepSeconds.value = null
+            sleepTimer = null
+            if (_nowPlaying.value != null) {
+                if (playerState.value.status == PlaybackStatus.LOADING || pageLoadJob?.isActive == true) {
+                    stop()
+                } else {
+                    pause()
+                }
+            }
+        }
+    }
+
+    fun cancelSleepTimer() {
+        sleepTimer?.cancel()
+        sleepTimer = null
+        _sleepSeconds.value = null
+    }
+
     fun setSpeed(speed: Float) {
+        require(speed in setOf(0.75f, 1f, 1.25f, 1.5f, 2f))
         _speed.value = speed
         player.setPlaybackSpeed(speed)
+        onSpeedChanged?.invoke(speed)
     }
 
     fun toggleRepeatOne() {
@@ -392,6 +592,8 @@ class PlaybackManager(private val player: AudioPlayer) {
     private fun advance() {
         val current = _nowPlaying.value ?: return
         if (current.mode != PlaybackMode.AYAH_QUEUE) {
+            cancelSleepTimer()
+            clearRecitationLoop()
             _nowPlaying.value = null
             return
         }
@@ -411,6 +613,7 @@ class PlaybackManager(private val player: AudioPlayer) {
             flow != null -> continueOntoNextPage(current, automatic = true)
             next < current.queue.size -> jumpTo(current, next)
             else -> {
+                cancelSleepTimer()
                 _nowPlaying.value = null
                 _events.tryEmit(PlaybackEvent.QueueFinished(current.queue.getOrNull(current.currentIndex)))
             }
@@ -498,6 +701,7 @@ class PlaybackManager(private val player: AudioPlayer) {
         val lastPage = current.queue.lastOrNull()?.page ?: return
         val nextPage = lastPage + 1
         if (nextPage > TOTAL_MUSHAF_PAGES || pageLoader == null) {
+            cancelSleepTimer()
             _nowPlaying.value = null
             _events.tryEmit(PlaybackEvent.QueueFinished(current.queue.getOrNull(current.currentIndex)))
             return
@@ -509,6 +713,7 @@ class PlaybackManager(private val player: AudioPlayer) {
             if (latest?.pageFlow?.session != flow.session) return@launch
             if (ayahs.isNullOrEmpty()) {
                 prefetch = null
+                cancelSleepTimer()
                 player.stop()
                 _nowPlaying.value = null
                 _events.tryEmit(PlaybackEvent.PageLoadFailed(nextPage))
@@ -523,6 +728,7 @@ class PlaybackManager(private val player: AudioPlayer) {
                 proceedInFlow(appended, target, automatic)
             } else {
                 pageLoadJob = null
+                cancelSleepTimer()
                 _nowPlaying.value = null
                 _events.tryEmit(PlaybackEvent.QueueFinished(appended.queue.getOrNull(appended.currentIndex)))
             }

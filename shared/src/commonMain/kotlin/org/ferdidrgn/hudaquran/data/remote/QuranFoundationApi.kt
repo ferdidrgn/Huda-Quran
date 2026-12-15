@@ -26,6 +26,7 @@ class QuranFoundationApi(
         audioRecitationId: Int? = null,
         translationIds: String? = null,
         tafsirIds: String? = null,
+        includeUthmaniWords: Boolean = false,
     ): JsonObject {
         require(chapter in 1..114) { "Sure numarası 1 ile 114 arasında olmalı" }
         require(page > 0) { "Sayfa numarası pozitif olmalı" }
@@ -38,6 +39,8 @@ class QuranFoundationApi(
             "audio" to audioRecitationId,
             "translations" to translationIds,
             "tafsirs" to tafsirIds,
+            "words" to true.takeIf { includeUthmaniWords },
+            "word_fields" to "text_uthmani".takeIf { includeUthmaniWords },
         )
     }
 

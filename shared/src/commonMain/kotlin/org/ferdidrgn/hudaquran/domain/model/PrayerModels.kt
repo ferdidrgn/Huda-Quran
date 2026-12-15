@@ -6,6 +6,7 @@ data class PrayerTimes(
     val prayers: List<PrayerTime>,
     val latitude: Double? = null,
     val longitude: Double? = null,
+    val timeZoneId: String? = null,
 ) {
     fun timeFor(key: String): String = prayers.firstOrNull { it.key == key }?.time.orEmpty()
 }

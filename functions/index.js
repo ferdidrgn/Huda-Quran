@@ -1,5 +1,7 @@
 const { onRequest } = require("firebase-functions/v2/https");
 const { defineSecret, defineString } = require("firebase-functions/params");
+const { contentScopeForRoute } = require("./scope-policy");
+const { validateQuery } = require("./query-policy");
 
 const clientId = defineSecret("QF_CLIENT_ID");
 const clientSecret = defineSecret("QF_CLIENT_SECRET");
@@ -13,7 +15,7 @@ const CONTENT_HOSTS = {
   production: { api: "https://apis.quran.foundation", auth: "https://oauth2.quran.foundation" },
 };
 const CONTENT_QUERY = new Set([
-  "language", "page", "per_page", "audio", "translations", "tafsirs", "segments",
+  "language", "page", "per_page", "audio", "translations", "tafsirs", "segments", "words", "word_fields",
 ]);
 const SEARCH_QUERY = new Set([
   "mode", "query", "page", "size", "translation_ids", "filter_translations",
@@ -24,26 +26,6 @@ const SEARCH_QUERY = new Set([
 function allowedRoute(path) {
   const chapter = "(?:[1-9]|[1-9]\\d|10\\d|11[0-4])";
   return new RegExp(`^(?:content/api/v4/(?:chapters|resources/(?:recitations|chapter_reciters|translations|tafsirs)|verses/by_chapter/${chapter}|chapter_recitations/[1-9]\\d*(?:/${chapter})?)|search/api/v1/search)$`).test(path);
-}
-
-function validateQuery(url, allowlist, isSearch) {
-  const result = new URLSearchParams();
-  for (const [key, value] of url.searchParams.entries()) {
-    if (!allowlist.has(key) || value.length > (key === "query" ? 200 : 500)) {
-      throw Object.assign(new Error("Invalid query parameter"), { status: 400 });
-    }
-    result.append(key, value);
-  }
-  if (isSearch && (!result.get("query") || !["quick", "advanced"].includes(result.get("mode")))) {
-    throw Object.assign(new Error("Search requires mode and query"), { status: 400 });
-  }
-  if (result.has("page") && (!/^\d+$/.test(result.get("page")) || Number(result.get("page")) < 1)) {
-    throw Object.assign(new Error("Invalid page"), { status: 400 });
-  }
-  if (result.has("per_page") && (!/^\d+$/.test(result.get("per_page")) || Number(result.get("per_page")) > 50)) {
-    throw Object.assign(new Error("Invalid page size"), { status: 400 });
-  }
-  return result;
 }
 
 function checkRateLimit(req, now = Date.now()) {
@@ -107,17 +89,7 @@ async function proxyRequest(req, res, deps = {}) {
       if (contentScopeMode === "legacy") {
         scope = "content";
       } else {
-        const scopes = new Set(["content.quran.read"]);
-        if (route.includes("resources/recitations") || route.includes("resources/chapter_reciters") || route.includes("chapter_recitations/")) {
-          scopes.add("content.audio.read");
-        }
-        if (route.includes("resources/translations") || query.has("translations")) {
-          scopes.add("content.translations.read");
-        }
-        if (route.includes("resources/tafsirs") || query.has("tafsirs")) {
-          scopes.add("content.tafsirs.read");
-        }
-        scope = [...scopes].join(" ");
+        scope = contentScopeForRoute(route);
       }
     }
     const targetBase = isSearch ? `${hosts.api}/search` : `${hosts.api}`;

@@ -26,12 +26,13 @@ val releaseKeystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")
 val releaseKeystorePassword: String? = System.getenv("ANDROID_KEYSTORE_PASSWORD")
 val releaseKeyAlias: String? = System.getenv("ANDROID_KEY_ALIAS")
 val releaseKeyPassword: String? = System.getenv("ANDROID_KEY_PASSWORD")
-// Version settings are shared across all four form factors in gradle.properties.
-// Each CI run reserves a disjoint block of four codes; two release steps advance it by eight.
 val releaseVersionName = providers.gradleProperty("hudaVersionName").get()
 val releaseVersionCodeBase = providers.gradleProperty("hudaVersionCodeBase").get().toLong().also {
     require(it in 1L..2_099_999_997L) { "hudaVersionCodeBase must reserve four valid Android version codes." }
 }
+// Play has already received form-factor bundles 417–420. Reserve four new codes
+// per CI run above that entire batch, including rejected bundles on other tracks.
+// Run 104 used the old `runNumber * 4` formula and produced 417–420.
 val ciRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toLongOrNull()
 val versionCodeBatch = ciRunNumber?.let { runNumber ->
     require(runNumber >= 105) { "The corrected Android version-code sequence starts at CI run 105." }
@@ -63,7 +64,6 @@ android {
 
     defaultConfig {
         applicationId = "org.ferdidrgn.hudaquran"
-        // Internal/release testing stays on demo inventory unless production explicitly opts in.
         manifestPlaceholders["hudaLiveAds"] = providers.gradleProperty("enableLiveAds")
             .map { it == "true" }.getOrElse(false).toString()
         minSdk = libs.versions.android.minSdk.get().toInt()
@@ -169,6 +169,7 @@ configurations.configureEach {
         exclude(group = "com.google.android.gms", module = "play-services-wearable")
         exclude(group = "com.google.firebase")
         exclude(group = "com.revenuecat.purchases")
+        exclude(group = "com.google.android.gms", module = "play-services-code-scanner")
     }
 }
 

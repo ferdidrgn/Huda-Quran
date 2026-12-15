@@ -38,9 +38,11 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -71,13 +73,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import org.ferdidrgn.hudaquran.ads.AdAvailability
 import org.ferdidrgn.hudaquran.billing.BillingManager
 import org.ferdidrgn.hudaquran.billing.BillingProduct
 import org.ferdidrgn.hudaquran.billing.PurchaseOutcome
@@ -90,12 +93,13 @@ import org.ferdidrgn.hudaquran.data.local.ThemeMode
 import org.ferdidrgn.hudaquran.data.local.appVersionName
 import org.ferdidrgn.hudaquran.di.AppContainer
 import org.ferdidrgn.hudaquran.domain.model.PrayerLocations
-import org.ferdidrgn.hudaquran.notifications.notificationPermissionGranted
-import org.ferdidrgn.hudaquran.notifications.rememberNotificationPermissionRequest
 import org.ferdidrgn.hudaquran.notifications.ReminderPlanner
 import org.ferdidrgn.hudaquran.notifications.PrayerNotificationScheduler
 import org.ferdidrgn.hudaquran.platform.Platform
 import org.ferdidrgn.hudaquran.platform.currentPlatform
+import org.ferdidrgn.hudaquran.platform.deleteMemorizationVoiceSample
+import org.ferdidrgn.hudaquran.platform.hasMemorizationVoiceSample
+import org.ferdidrgn.hudaquran.platform.isMemorizationVoiceAvailable
 import org.ferdidrgn.hudaquran.ui.components.AdBannerCard
 import org.ferdidrgn.hudaquran.ui.components.FilterPill
 import org.ferdidrgn.hudaquran.ui.components.GlassSurface
@@ -126,6 +130,8 @@ fun SettingsScreen(
     onOpenOfflineContent: () -> Unit,
     onOpenAdditiveGuide: () -> Unit,
     onOpenEsmaList: () -> Unit,
+    onOpenMosques: () -> Unit,
+    onOpenBarcodeLookup: () -> Unit,
 ) {
     val preferences = AppContainer.preferences
     val repository = AppContainer.repository
@@ -133,16 +139,14 @@ fun SettingsScreen(
     val selectedTheme by preferences.themeMode.collectAsState()
     val selectedLauncherIcon by preferences.launcherIconChoice.collectAsState()
     val selectedTextSize by preferences.textSize.collectAsState()
+    val recitationSpeed by preferences.recitationSpeed.collectAsState()
     val elderlyProfile by preferences.elderlyProfile.collectAsState()
     val highContrast by preferences.highContrast.collectAsState()
     val largeTouchTargets by preferences.largeTouchTargets.collectAsState()
     val reducedMotion by preferences.reducedMotion.collectAsState()
-    val adPrivacyRequired by AdAvailability.privacyOptionsRequired.collectAsState()
     val showMushafTranslation by preferences.mushafShowTranslation.collectAsState()
     val showSurahTranslation by preferences.surahShowTranslation.collectAsState()
     val notificationsEnabled by preferences.prayerNotificationsEnabled.collectAsState()
-    val requestNotificationPermission = rememberNotificationPermissionRequest()
-    val notificationPermission = notificationPermissionGranted()
     val appLanguage by preferences.appLanguage.collectAsState()
     val surahNameSource by preferences.surahNameSource.collectAsState()
     val strings = LocalStrings.current
@@ -154,7 +158,11 @@ fun SettingsScreen(
     val billingScope = rememberCoroutineScope()
     var purchaseBusy by remember { mutableStateOf(false) }
     var purchaseMessage by remember { mutableStateOf<String?>(null) }
+    var hasPracticeRecording by remember { mutableStateOf(false) }
+    var confirmDeletePracticeRecording by remember { mutableStateOf(false) }
+    var practiceRecordingMessage by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { BillingManager.refresh() }
+    LaunchedEffect(Unit) { hasPracticeRecording = hasMemorizationVoiceSample() }
     fun buy(product: BillingProduct) {
         if (purchaseBusy) return
         purchaseBusy = true
@@ -202,6 +210,12 @@ fun SettingsScreen(
     val notificationSound by preferences.prayerNotificationSound.collectAsState()
     val notificationVibration by preferences.prayerNotificationVibration.collectAsState()
     val bootReschedule by preferences.prayerBootReschedule.collectAsState()
+    var prayerEnabled by remember {
+        mutableStateOf(
+            listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
+                .associateWith(preferences::isPrayerEnabled),
+        )
+    }
 
     fun rescheduleNotifications() {
         scope.launch { ReminderPlanner.reschedule() }
@@ -309,6 +323,30 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                 modifier = Modifier.padding(top = 4.dp),
             )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                if (appLanguage == AppLanguage.TURKISH) "Varsayılan kıraat hızı" else "Default recitation speed",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                if (appLanguage == AppLanguage.TURKISH) "Yeni dinlemeler bu hızda başlar. Oynatıcıdaki değişiklik burada saklanır."
+                else "New listening starts at this speed. Changes in the player are saved here.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
+                    FilterPill(
+                        label = "${speed}×".replace(".0×", "×"),
+                        selected = recitationSpeed == speed,
+                        onClick = { AppContainer.playbackManager.setSpeed(speed) },
+                    )
+                }
+            }
         }
 
         if (appLanguage == AppLanguage.TURKISH) {
@@ -371,17 +409,10 @@ fun SettingsScreen(
                     )
                 }
                 Switch(
-                    checked = notificationsEnabled && notificationPermission,
+                    checked = notificationsEnabled,
                     onCheckedChange = { enabled ->
-                        if (enabled) {
-                            requestNotificationPermission { granted ->
-                                preferences.setPrayerNotificationsEnabled(granted)
-                                rescheduleNotifications()
-                            }
-                        } else {
-                            preferences.setPrayerNotificationsEnabled(false)
-                            rescheduleNotifications()
-                        }
+                        preferences.setPrayerNotificationsEnabled(enabled)
+                        rescheduleNotifications()
                     },
                     colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
                 )
@@ -391,7 +422,7 @@ fun SettingsScreen(
 
             NavigationRow(title = strings.locationLabel, value = locationDisplayName, onClick = onOpenLocationPicker)
 
-            if (notificationsEnabled && notificationPermission) {
+            if (notificationsEnabled) {
                 OrnamentRule(modifier = Modifier.padding(vertical = 10.dp))
                 Text(strings.prayerReminderLeadLabel, style = MaterialTheme.typography.bodyLarge)
                 Spacer(modifier = Modifier.height(8.dp))
@@ -423,7 +454,7 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    listOf(
+                    val soundChoices = listOf(
                         PrayerNotificationSound.SILENT to "Sessiz",
                         PrayerNotificationSound.DEFAULT to "Varsayılan",
                         PrayerNotificationSound.ADHAN_1 to "Ezan 1",
@@ -432,11 +463,20 @@ fun SettingsScreen(
                         PrayerNotificationSound.NOTIFICATION_TONE to "Bildirim tonu",
                         PrayerNotificationSound.BEEP to "Kısa bip",
                         PrayerNotificationSound.DOUBLE_BEEP to "Çift bip",
-                    ).forEach { (sound, label) ->
+                    )
+                    val availableSounds = if (currentPlatform == Platform.ANDROID) {
+                        soundChoices + (PrayerNotificationSound.ADHAN_COMMONS to "Ezan · Wikimedia")
+                    } else soundChoices
+                    availableSounds.forEach { (sound, label) ->
                         FilterPill(label = label, selected = notificationSound == sound, onClick = {
                             preferences.setPrayerNotificationSound(sound)
                             rescheduleNotifications()
                         })
+                    }
+                }
+                if (notificationSound == PrayerNotificationSound.ADHAN_COMMONS) {
+                    TextButton(onClick = { uriHandler.openUri("https://commons.wikimedia.org/wiki/File:Adhan.ogg") }) {
+                        Text("Kayıt: Aishatu98 · CC0 1.0")
                     }
                 }
                 ReminderSwitchRow("Titreşim", notificationVibration) {
@@ -454,8 +494,9 @@ fun SettingsScreen(
                 )
                 listOf("Fajr" to "Sabah", "Dhuhr" to "Öğle", "Asr" to "İkindi", "Maghrib" to "Akşam", "Isha" to "Yatsı")
                     .forEach { (key, label) ->
-                        ReminderSwitchRow(label, preferences.isPrayerEnabled(key)) { enabled ->
+                        ReminderSwitchRow(label, prayerEnabled[key] ?: true) { enabled ->
                             preferences.setPrayerEnabled(key, enabled)
+                            prayerEnabled = prayerEnabled + (key to enabled)
                             rescheduleNotifications()
                         }
                     }
@@ -517,14 +558,6 @@ fun SettingsScreen(
                     value = strings.supportFeedbackHint,
                     icon = Icons.Outlined.Email,
                     onClick = { openLink(feedbackMailto()) },
-                )
-            }
-            if (adPrivacyRequired) {
-                NavigationRow(
-                    title = strings.adPrivacyOptionsTitle,
-                    value = strings.adPrivacyOptionsHint,
-                    icon = Icons.Outlined.PrivacyTip,
-                    onClick = { AdAvailability.showPrivacyOptions() },
                 )
             }
             NavigationRow(
@@ -597,11 +630,49 @@ fun SettingsScreen(
             }
         }
 
+        if (isMemorizationVoiceAvailable()) {
+            SectionTitle(if (appLanguage == AppLanguage.TURKISH) "Yerel ses kaydı" else "Local voice recording")
+            GlassSurface(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Text(
+                    if (hasPracticeRecording) {
+                        if (appLanguage == AppLanguage.TURKISH) "Ezber çalışmasındaki ses kaydın bu cihazda saklanıyor."
+                        else "Your memorization practice recording is stored on this device."
+                    } else {
+                        if (appLanguage == AppLanguage.TURKISH) "Bu cihazda kayıtlı ezber sesin yok."
+                        else "There is no saved memorization recording on this device."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (hasPracticeRecording) {
+                    OutlinedButton(
+                        onClick = { confirmDeletePracticeRecording = true },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp),
+                    ) {
+                        Text(if (appLanguage == AppLanguage.TURKISH) "Ses kaydımı sil" else "Delete my recording")
+                    }
+                }
+                practiceRecordingMessage?.let { message ->
+                    Text(
+                        message,
+                        modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+
         SectionTitle(strings.moreTitle)
         GlassSurface(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             NavigationRow(
-                title = "Esmaül Hüsna kaynak seçenekleri",
-                value = "Huda Quran ve Vaktelya katalogları",
+                title = "Yakındaki Camiler",
+                value = "Konum izninle çevrendeki camileri bul",
+                icon = Icons.Outlined.LocationOn,
+                onClick = onOpenMosques,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            NavigationRow(
+                title = "Esmâü’l-Hüsnâ ve sesli okuma",
+                value = "99 ismin toplu Arapça kaydı · CC0",
                 icon = Icons.Outlined.AutoStories,
                 onClick = onOpenEsmaList,
             )
@@ -611,6 +682,13 @@ fun SettingsScreen(
                 value = "601 kayıt · Kaynak ve menşe bilgisi",
                 icon = Icons.Outlined.Description,
                 onClick = onOpenAdditiveGuide,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            NavigationRow(
+                title = "Barkodla ürün bilgisi",
+                value = "Ürün içeriğini ve kayıtlı etiketleri tara",
+                icon = Icons.Outlined.Description,
+                onClick = onOpenBarcodeLookup,
             )
             Spacer(modifier = Modifier.height(4.dp))
             NavigationRow(
@@ -649,6 +727,9 @@ fun SettingsScreen(
             )
         }
 
+        if (!preferences.isAdFree()) {
+            AdBannerCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        }
 
         Text(
             "Huda Qur'an v${appVersionName()}",
@@ -657,6 +738,37 @@ fun SettingsScreen(
             modifier = Modifier.padding(16.dp),
         )
         SiteFooter()
+    }
+    if (confirmDeletePracticeRecording) {
+        AlertDialog(
+            onDismissRequest = { confirmDeletePracticeRecording = false },
+            title = { Text(if (appLanguage == AppLanguage.TURKISH) "Ses kaydı silinsin mi?" else "Delete recording?") },
+            text = {
+                Text(
+                    if (appLanguage == AppLanguage.TURKISH) "Bu cihazdaki ezber ses kaydı kalıcı olarak silinecek."
+                    else "The memorization recording on this device will be permanently deleted.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val deleted = deleteMemorizationVoiceSample()
+                    hasPracticeRecording = hasMemorizationVoiceSample()
+                    practiceRecordingMessage = if (deleted) {
+                        if (appLanguage == AppLanguage.TURKISH) "Ses kaydı silindi." else "Recording deleted."
+                    } else {
+                        if (appLanguage == AppLanguage.TURKISH) "Ses kaydı silinemedi." else "Recording could not be deleted."
+                    }
+                    confirmDeletePracticeRecording = false
+                }) {
+                    Text(if (appLanguage == AppLanguage.TURKISH) "Sil" else "Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeletePracticeRecording = false }) {
+                    Text(if (appLanguage == AppLanguage.TURKISH) "Vazgeç" else "Cancel")
+                }
+            },
+        )
     }
     }
 }

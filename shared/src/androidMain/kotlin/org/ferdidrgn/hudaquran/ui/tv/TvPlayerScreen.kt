@@ -1,10 +1,12 @@
 package org.ferdidrgn.hudaquran.ui.tv
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,16 +16,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -33,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import org.ferdidrgn.hudaquran.audio.PlaybackMode
 import org.ferdidrgn.hudaquran.audio.PlaybackStatus
 import org.ferdidrgn.hudaquran.di.AppContainer
@@ -50,9 +57,15 @@ fun TvPlayerScreen(
     val playerState by playback.playerState.collectAsState()
     val repeatOne by playback.repeatOne.collectAsState()
     val speed by playback.speed.collectAsState()
+    val sleepSeconds by playback.sleepSeconds.collectAsState()
     val language by preferences.appLanguage.collectAsState()
+    val turkish = language.code == "tr"
+    val compact = LocalConfiguration.current.screenHeightDp < 500
     val playPauseFocus = remember { FocusRequester() }
     val backFocus = remember { FocusRequester() }
+    val sleepTimerFocus = remember { FocusRequester() }
+    var timerDialogOpen by remember { mutableStateOf(false) }
+    var restoreTimerFocus by remember { mutableStateOf(false) }
     val current = nowPlaying
     val statusNeedsBackFocus = current == null ||
         playerState.status == PlaybackStatus.LOADING ||
@@ -67,13 +80,22 @@ fun TvPlayerScreen(
             }
         }
     }
+    LaunchedEffect(timerDialogOpen) {
+        if (!timerDialogOpen && restoreTimerFocus && current != null) {
+            sleepTimerFocus.requestFocus()
+            restoreTimerFocus = false
+        }
+    }
 
     if (current == null) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                Text("\u015Eu anda \u00E7alan bir sure yok.", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    if (turkish) "Şu anda çalan bir sure yok." else "No surah is playing.",
+                    style = MaterialTheme.typography.headlineMedium,
+                )
                 TvFocusButton(
-                    label = "Geri d\u00F6n",
+                    label = if (turkish) "Geri dön" else "Back",
                     onClick = onBack,
                     modifier = Modifier.focusRequester(backFocus),
                 )
@@ -90,24 +112,69 @@ fun TvPlayerScreen(
     val duration = playerState.durationMs.coerceAtLeast(0L)
     val position = playerState.positionMs.coerceIn(0L, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)
     val progress = if (duration > 0L) position.toFloat() / duration.toFloat() else 0f
+    val timerLabel = if (turkish) "Uyku zamanlayıcısı" else "Sleep timer"
+    val remaining = sleepSeconds
+    val remainingMinutes = remaining?.let { (it + 59) / 60 }
 
     Column(
-        modifier = modifier.fillMaxSize().padding(horizontal = 64.dp, vertical = 36.dp),
+        modifier = modifier.fillMaxSize().padding(horizontal = if (compact) 24.dp else 64.dp, vertical = if (compact) 12.dp else 36.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-            TvFocusButton(label = "\u2190  Geri", onClick = onBack, modifier = Modifier.focusRequester(backFocus))
+        // Keep the transport row narrow enough for a 720p TV. Secondary controls belong
+        // in the top bar, where D-pad navigation remains a simple left-to-right sequence.
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TvFocusButton(
+                label = if (compact) { if (turkish) "Geri" else "Back" }
+                    else if (turkish) "←  Geri" else "←  Back",
+                onClick = onBack,
+                modifier = Modifier.width(if (compact) 88.dp else 150.dp).height(if (compact) 48.dp else 64.dp).focusRequester(backFocus),
+            )
+            TvFocusButton(
+                label = if (compact) {
+                    if (remainingMinutes == null) { if (turkish) "Uyku" else "Sleep" }
+                    else "${remainingMinutes} dk"
+                } else if (remainingMinutes == null) timerLabel else {
+                    if (turkish) "Uyku · $remainingMinutes dk" else "Sleep · $remainingMinutes min"
+                },
+                onClick = {
+                    restoreTimerFocus = true
+                    timerDialogOpen = true
+                },
+                selected = remaining != null,
+                modifier = Modifier.width(if (compact) 190.dp else 260.dp).height(if (compact) 48.dp else 64.dp).focusRequester(sleepTimerFocus),
+            )
+            TvFocusButton(
+                label = if (compact) {
+                    if (turkish) "Tekrar" else "Repeat"
+                } else if (repeatOne) {
+                    if (turkish) "Tekrar açık" else "Repeat on"
+                } else {
+                    if (turkish) "Tekrar kapalı" else "Repeat off"
+                },
+                onClick = { playback.toggleRepeatOne() },
+                selected = repeatOne,
+                modifier = Modifier.width(if (compact) 120.dp else 170.dp).height(if (compact) 48.dp else 64.dp),
+            )
+            TvFocusButton(
+                label = if (compact) "${speed}×" else if (turkish) "Hız ${speed}×" else "Speed ${speed}×",
+                onClick = {
+                    val options = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+                    val next = options[(options.indexOf(speed).coerceAtLeast(0) + 1) % options.size]
+                    playback.setSpeed(next)
+                },
+                modifier = Modifier.width(if (compact) 90.dp else 128.dp).height(if (compact) 48.dp else 64.dp),
+            )
         }
 
         Column(
             modifier = Modifier.fillMaxWidth(0.82f),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 16.dp),
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineLarge,
+                style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
@@ -130,7 +197,7 @@ fun TvPlayerScreen(
                 }
                 Text(
                     text = statusMessage,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                     color = if (playerState.status == PlaybackStatus.ERROR) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -140,7 +207,7 @@ fun TvPlayerScreen(
 
         Column(
             modifier = Modifier.fillMaxWidth(0.9f),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (duration > 0L) {
@@ -163,43 +230,113 @@ fun TvPlayerScreen(
                 Text("S\u00FCre bilgisi bekleniyor", style = MaterialTheme.typography.titleMedium)
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TvFocusButton(
-                    label = "\u221215 sn",
+                    label = if (compact) "\u221215" else "\u221215 sn",
                     onClick = { playback.seekTo((position - 15_000L).coerceAtLeast(0L)) },
-                    modifier = Modifier.height(72.dp),
+                    modifier = Modifier.width(if (compact) 96.dp else 150.dp).height(if (compact) 52.dp else 72.dp),
                     enabled = duration > 0L,
                 )
                 TvFocusButton(
                     label = if (isPlaying) "Duraklat" else "Oynat",
                     onClick = { playback.togglePlayPause() },
-                    modifier = Modifier.width(220.dp).height(84.dp).focusRequester(playPauseFocus),
+                    modifier = Modifier.width(if (compact) 160.dp else 220.dp).height(if (compact) 60.dp else 84.dp).focusRequester(playPauseFocus),
                     prominent = true,
                     enabled = playerState.status != PlaybackStatus.LOADING && playerState.status != PlaybackStatus.ERROR,
                 )
                 TvFocusButton(
-                    label = "+15 sn",
+                    label = if (compact) "+15" else "+15 sn",
                     onClick = { playback.seekTo((position + 15_000L).coerceAtMost(duration.takeIf { it > 0 } ?: Long.MAX_VALUE)) },
-                    modifier = Modifier.height(72.dp),
+                    modifier = Modifier.width(if (compact) 96.dp else 150.dp).height(if (compact) 52.dp else 72.dp),
                     enabled = duration > 0L,
                 )
-                Spacer(Modifier.width(8.dp))
+            }
+            if (current.mode == PlaybackMode.AYAH_QUEUE) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TvFocusButton(
+                        label = if (turkish) "Önceki ayet" else "Previous verse",
+                        onClick = playback::skipPrevious,
+                        modifier = Modifier.width(if (compact) 160.dp else 220.dp).height(if (compact) 48.dp else 64.dp),
+                        enabled = current.currentIndex > 0,
+                    )
+                    TvFocusButton(
+                        label = if (turkish) "Sonraki ayet" else "Next verse",
+                        onClick = playback::skipNext,
+                        modifier = Modifier.width(if (compact) 160.dp else 220.dp).height(if (compact) 48.dp else 64.dp),
+                        enabled = current.currentIndex < current.queue.lastIndex || current.pageFlow != null,
+                    )
+                }
+            }
+        }
+    }
+
+    if (timerDialogOpen) {
+        TvSleepTimerDialog(
+            title = timerLabel,
+            secondsRemaining = remaining,
+            turkish = turkish,
+            onStart = { minutes ->
+                playback.startSleepTimer(minutes)
+                timerDialogOpen = false
+            },
+            onCancel = {
+                playback.cancelSleepTimer()
+                timerDialogOpen = false
+            },
+            onDismiss = { timerDialogOpen = false },
+        )
+    }
+}
+
+@Composable
+private fun TvSleepTimerDialog(
+    title: String,
+    secondsRemaining: Int?,
+    turkish: Boolean,
+    onStart: (Int) -> Unit,
+    onCancel: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val activeButton = remember { FocusRequester() }
+    Dialog(onDismissRequest = onDismiss) {
+        LaunchedEffect(secondsRemaining != null) {
+            activeButton.requestFocus()
+        }
+        Surface(shape = MaterialTheme.shapes.large) {
+            Column(
+                modifier = Modifier.width(320.dp).verticalScroll(rememberScrollState()).padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(title, style = MaterialTheme.typography.headlineSmall)
+                if (secondsRemaining != null) {
+                    Text(
+                        formatTime(secondsRemaining * 1_000L),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    TvFocusButton(
+                        label = if (turkish) "Zamanlayıcıyı iptal et" else "Cancel timer",
+                        onClick = onCancel,
+                        modifier = Modifier.fillMaxWidth().height(64.dp).focusRequester(activeButton),
+                    )
+                } else {
+                    listOf(15, 30, 60).forEach { minutes ->
+                        TvFocusButton(
+                            label = if (turkish) "$minutes dakika" else "$minutes minutes",
+                            onClick = { onStart(minutes) },
+                            modifier = Modifier.fillMaxWidth().height(64.dp)
+                                .then(if (minutes == 30) Modifier.focusRequester(activeButton) else Modifier),
+                        )
+                    }
+                }
                 TvFocusButton(
-                    label = if (repeatOne) "Tekrar a\u00E7\u0131k" else "Tekrar kapal\u0131",
-                    onClick = { playback.toggleRepeatOne() },
-                    selected = repeatOne,
-                    modifier = Modifier.height(72.dp),
-                )
-                TvFocusButton(
-                    label = "H\u0131z ${speed}\u00D7",
-                    onClick = {
-                        val options = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
-                        val next = options[(options.indexOf(speed).coerceAtLeast(0) + 1) % options.size]
-                        playback.setSpeed(next)
-                    },
-                    modifier = Modifier.height(72.dp),
+                    label = if (turkish) "Kapat" else "Close",
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth().height(64.dp),
                 )
             }
         }

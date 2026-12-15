@@ -27,6 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -104,7 +107,7 @@ fun HadithShareSheet(data: HadithShareData, onDismiss: () -> Unit) {
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                status?.let { androidx.compose.material3.Text(it, style = MaterialTheme.typography.labelLarge, color = colors.primary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
+                status?.let { androidx.compose.material3.Text(it, style = MaterialTheme.typography.labelLarge, color = colors.primary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) }
                 OutlinedButton(onClick = onDismiss, Modifier.fillMaxWidth().heightIn(min = 44.dp)) { androidx.compose.material3.Text(strings.cdClose) }
             }
         }

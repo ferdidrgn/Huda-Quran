@@ -1,7 +1,10 @@
 package org.ferdidrgn.hudaquran
 
+import android.Manifest
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -15,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.content.ContextCompat
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
 import com.google.android.play.core.install.model.AppUpdateType
@@ -27,8 +31,13 @@ import org.ferdidrgn.hudaquran.ui.tv.TvHomeScreen
 import org.ferdidrgn.hudaquran.ui.tv.TvPlayerScreen
 import org.ferdidrgn.hudaquran.widget.LastReadWidgetProvider
 import org.ferdidrgn.hudaquran.widget.QuranFocusWidgetProvider
+import org.ferdidrgn.hudaquran.platform.NearbyLocationPermissionBridge
+import org.ferdidrgn.hudaquran.platform.deliverMemorizationVoicePermissionResult
 
 class MainActivity : ComponentActivity() {
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     private val appUpdateManager by lazy { AppUpdateManagerFactory.create(this) }
 
     // Full-screen, non-dismissible update flow (IMMEDIATE): the user cannot keep using the app
@@ -49,12 +58,13 @@ class MainActivity : ComponentActivity() {
         // there anyway (large-screen compatibility changes flagged by Play Console vitals), and
         // forcing portrait on that much width would waste the extra space instead of just being
         // a no-op, so we don't request it in the first place.
-        if (resources.configuration.smallestScreenWidthDp < 600) {
+        if (!BuildConfig.IS_TV_BUILD && resources.configuration.smallestScreenWidthDp < 600) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
 
+        requestNotificationPermissionIfNeeded()
         handleDeepLinkIntent(intent)
-        checkForMandatoryUpdate()
+        if (!BuildConfig.IS_TV_BUILD) checkForMandatoryUpdate()
 
         setContent {
             if (BuildConfig.IS_TV_BUILD) {
@@ -71,8 +81,16 @@ class MainActivity : ComponentActivity() {
         handleDeepLinkIntent(intent)
     }
 
+    @Deprecated("Deprecated in Android")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        NearbyLocationPermissionBridge.deliver(requestCode, grantResults)
+        deliverMemorizationVoicePermissionResult(requestCode, grantResults)
+    }
+
     override fun onResume() {
         super.onResume()
+        if (BuildConfig.IS_TV_BUILD) return
         // Covers a user backgrounding the app mid-update (e.g. to grant Play Store a permission)
         // and coming back without the update flow having finished.
         appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
@@ -110,6 +128,14 @@ class MainActivity : ComponentActivity() {
         intent?.data?.toString()?.let { DeepLinkController.handle(it) }
     }
 
+    private fun requestNotificationPermissionIfNeeded() {
+        if (BuildConfig.IS_TV_BUILD || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 }
 
 @Preview

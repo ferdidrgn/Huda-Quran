@@ -1,7 +1,10 @@
 package org.ferdidrgn.hudaquran.data.repository
 
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
 import org.ferdidrgn.hudaquran.data.remote.PrayerApi
 import org.ferdidrgn.hudaquran.domain.model.IslamicOccasion
 import org.ferdidrgn.hudaquran.domain.model.PrayerTime
@@ -17,9 +20,16 @@ private val prayerLabels = listOf(
 )
 
 class PrayerRepository(private val api: PrayerApi = PrayerApi()) {
-    suspend fun getTodayTimings(city: String, country: String): PrayerTimes = getTimings(city, country, date = null)
+    suspend fun getTodayTimings(city: String, country: String): PrayerTimes {
+        val now = Clock.System.now()
+        val deviceZone = TimeZone.currentSystemDefault()
+        val date = now.toLocalDateTime(deviceZone).date
+        val initial = getTimings(city, country, date)
+        val cityDate = now.toLocalDateTime(initial.zoneOr(deviceZone)).date
+        return if (cityDate == date) initial else getTimings(city, country, cityDate)
+    }
 
-    /** Prayer times for [date] (null = today in the city's own time zone). */
+    /** A null [date] delegates date selection to the provider. */
     suspend fun getTimings(city: String, country: String, date: LocalDate?): PrayerTimes {
         val dateParam = date?.let { "${pad(it.dayOfMonth)}-${pad(it.monthNumber)}-${it.year}" }
         val dto = api.getTimingsByCity(city, country, date = dateParam)
@@ -27,7 +37,12 @@ class PrayerRepository(private val api: PrayerApi = PrayerApi()) {
             val raw = dto.timings[key].orEmpty().substringBefore(" ")
             PrayerTime(key, label, raw)
         }
-        return PrayerTimes(prayers, latitude = dto.meta?.latitude, longitude = dto.meta?.longitude)
+        return PrayerTimes(
+            prayers,
+            latitude = dto.meta?.latitude,
+            longitude = dto.meta?.longitude,
+            timeZoneId = dto.meta?.timezone,
+        )
     }
 
     /**
@@ -66,6 +81,9 @@ class PrayerRepository(private val api: PrayerApi = PrayerApi()) {
 data class OccasionCountdown(val occasion: IslamicOccasion, val gregorianDate: LocalDate, val daysRemaining: Int)
 
 data class NextPrayer(val prayer: PrayerTime, val minutesUntil: Int)
+
+internal fun PrayerTimes.zoneOr(fallback: TimeZone): TimeZone =
+    timeZoneId?.let { runCatching { TimeZone.of(it) }.getOrNull() } ?: fallback
 
 fun PrayerTimes.nextPrayer(nowHour: Int, nowMinute: Int): NextPrayer? {
     val nowTotal = nowHour * 60 + nowMinute

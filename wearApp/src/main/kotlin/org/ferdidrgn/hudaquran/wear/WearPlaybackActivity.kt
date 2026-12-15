@@ -1,11 +1,13 @@
 package org.ferdidrgn.hudaquran.wear
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,7 @@ import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.Text
 import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.MessageEvent
@@ -83,6 +85,8 @@ class WearPlaybackActivity : ComponentActivity(), MessageClient.OnMessageReceive
                     onPrevious = { sendControl("previous") },
                     onNext = { sendControl("next") },
                     onSeek = { delta -> sendControl("seek", delta.toString()) },
+                    onOpenDhikr = { startActivity(Intent(this, WearDhikrActivity::class.java)) },
+                    onOpenQuran = { startActivity(Intent(this, WearQuranActivity::class.java)) },
                 )
             }
         }
@@ -209,24 +213,27 @@ private fun WearPlayerScreen(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onSeek: (Long) -> Unit,
+    onOpenDhikr: () -> Unit,
+    onOpenQuran: () -> Unit,
 ) {
     val scrollState = rememberScrollState()
     val focusRequester = androidx.compose.runtime.remember { FocusRequester() }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .requestFocusOnHierarchyActive()
-            .focusRequester(focusRequester)
-            .focusable()
-            .verticalScroll(scrollState)
-            .rotaryScrollable(
-                behavior = RotaryScrollableDefaults.behavior(scrollableState = scrollState),
-                focusRequester = focusRequester,
-            )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .requestFocusOnHierarchyActive()
+                .focusRequester(focusRequester)
+                .focusable()
+                .verticalScroll(scrollState)
+                .rotaryScrollable(
+                    behavior = RotaryScrollableDefaults.behavior(scrollableState = scrollState),
+                    focusRequester = focusRequester,
+                )
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
         Text(stringResource(R.string.wear_player_brand), style = MaterialTheme.typography.labelSmall)
         Spacer(Modifier.height(8.dp))
         Text(
@@ -315,6 +322,17 @@ private fun WearPlayerScreen(
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
             )
+        }
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = onOpenDhikr) {
+            Text(stringResource(R.string.wear_dhikr_title))
+        }
+        Button(onClick = onOpenQuran) {
+            Text(stringResource(R.string.wear_quran_title))
+        }
+        }
+        if (scrollState.maxValue > 0) {
+            ScrollIndicator(state = scrollState, modifier = Modifier.align(Alignment.CenterEnd))
         }
     }
 }

@@ -5,9 +5,17 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
+    <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" tools:node="remove" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
-    <application android:banner="@drawable/tv_banner">
+    <application
+        tools:replace="android:icon,android:roundIcon"
+        android:banner="@drawable/tv_banner"
+        android:icon="@drawable/tv_app_icon_512"
+        android:roundIcon="@drawable/tv_app_icon_512">
         <meta-data android:name="com.google.android.gms.car.application" tools:node="remove" />
         <meta-data android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME" tools:node="remove" />
         <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" tools:node="remove" />
@@ -18,6 +26,11 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- TV uses the safe-area TV icon above; do not merge the phone theme icon aliases. -->
+        <activity-alias android:name=".LauncherGreen" tools:node="remove" />
+        <activity-alias android:name=".LauncherSakura" tools:node="remove" />
+        <activity-alias android:name=".LauncherDark" tools:node="remove" />
+        <activity-alias android:name=".LauncherLight" tools:node="remove" />
         <service android:name="org.ferdidrgn.hudaquran.audio.WearablePlaybackListenerService" tools:node="remove" />
         <service android:name="org.ferdidrgn.hudaquran.analytics.HudaQuranMessagingService" tools:node="remove" />
         <receiver android:name="org.ferdidrgn.hudaquran.notifications.PrayerAlarmReceiver" tools:node="remove" />

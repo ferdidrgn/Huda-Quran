@@ -34,6 +34,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -120,7 +123,7 @@ fun EsmaShareSheet(data: EsmaShareData, onDismiss: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                status?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = colors.primary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
+                status?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = colors.primary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) }
                 OutlinedButton(onClick = onDismiss, Modifier.fillMaxWidth().heightIn(min = 44.dp)) { Text(strings.cdClose) }
             }
         }

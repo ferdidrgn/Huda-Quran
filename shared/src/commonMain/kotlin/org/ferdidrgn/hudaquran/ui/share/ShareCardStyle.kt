@@ -44,6 +44,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 enum class ShareCardFormat(val widthPx: Int, val heightPx: Int, val widthDp: Float, val heightDp: Float) {
     PORTRAIT_1080X1350(1080, 1350, 360f, 450f),
     SQUARE_1080X1080(1080, 1080, 360f, 360f),
+    STORY_1080X1920(1080, 1920, 360f, 640f),
 }
 
 /** The common encoder is lossless PNG; no JPEG filename is advertised until a JPEG encoder exists. */
@@ -93,6 +94,12 @@ data class ShareCardLayoutSpec(
 )
 
 fun shareCardLayoutSpec(format: ShareCardFormat): ShareCardLayoutSpec = when (format) {
+    ShareCardFormat.STORY_1080X1920 -> ShareCardLayoutSpec(
+        horizontalPaddingDp = 32f,
+        verticalPaddingDp = 48f,
+        sectionGapDp = 12f,
+        footerGapDp = 22f,
+    )
     ShareCardFormat.SQUARE_1080X1080 -> ShareCardLayoutSpec(
         horizontalPaddingDp = 24f,
         verticalPaddingDp = 22f,
@@ -216,6 +223,7 @@ data class HadithShareTextLimits(
 
 /** Conservative character budgets for the fixed export surfaces. */
 fun hadithShareTextLimits(format: ShareCardFormat): HadithShareTextLimits = when (format) {
+    ShareCardFormat.STORY_1080X1920 -> HadithShareTextLimits(700, 560, 260)
     ShareCardFormat.SQUARE_1080X1080 -> HadithShareTextLimits(420, 300, 120)
     ShareCardFormat.PORTRAIT_1080X1350 -> HadithShareTextLimits(520, 430, 190)
 }
@@ -462,9 +470,10 @@ fun fittedHadithShareStyles(
 fun ShareCardOptionsPicker(options: ShareCardOptions, onChange: (ShareCardOptions) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Görsel biçimi", style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = options.format == ShareCardFormat.PORTRAIT_1080X1350, onClick = { onChange(options.copy(format = ShareCardFormat.PORTRAIT_1080X1350)) }, label = { Text("Dikey 4:5") })
             FilterChip(selected = options.format == ShareCardFormat.SQUARE_1080X1080, onClick = { onChange(options.copy(format = ShareCardFormat.SQUARE_1080X1080)) }, label = { Text("Kare") })
+            FilterChip(selected = options.format == ShareCardFormat.STORY_1080X1920, onClick = { onChange(options.copy(format = ShareCardFormat.STORY_1080X1920)) }, label = { Text("Hikâye 9:16") })
         }
         Text("Tema", style = MaterialTheme.typography.labelLarge)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -30,9 +30,7 @@ actual object BillingManager {
         return try {
             val result = if (product == BillingProduct.NO_ADS_6_MONTHS) {
                 val offering = purchases.awaitOfferings().current
-                // Never silently substitute a monthly/annual package for the advertised six months.
-                val pkg = offering?.sixMonth
-                    ?: return PurchaseOutcome.UNAVAILABLE
+                val pkg = offering?.sixMonth ?: return PurchaseOutcome.UNAVAILABLE
                 purchases.awaitPurchase(pkg)
             } else {
                 val storeProduct = purchases.awaitGetProducts(listOf(product.productId)).firstOrNull()

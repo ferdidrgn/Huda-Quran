@@ -120,9 +120,21 @@ coverage/
 .firebase/
 artifacts/reference-apks/
 
+# Yerel tasarım araçları, doğrulama görüntüleri ve proje/araştırma notları
+.agents/
+.claude/skills/
+/artifacts/
+/docs/
+/PROGRESS.md
+/HUDA_*.md
+/PLAY_RELEASE_RECOVERY.md
+/VAKTELYA_*.md
+/PLATFORM_AUDIO_RESEARCH.md
+/QURAN_FOUNDATION_INTEGRATION.md
+/WEB_SEO_SETUP.md
+
 # ====================================================================
 # NOT: gradlew, gradlew.bat ve gradle/wrapper/ ASLA ignore edilmemelidir.
 # ====================================================================
 androidApp/google-services.json
 iosApp/GoogleService-Info.plist
-# Project work tracking is versioned in PROGRESS.md.

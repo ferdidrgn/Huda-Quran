@@ -29,7 +29,7 @@ object VaktelyaCatalog {
                 reader = item["reader"]?.jsonPrimitive?.content.orEmpty(),
                 ayah = item["ayah"]?.jsonPrimitive?.content?.toIntOrNull() ?: return@mapNotNull null,
                 sourceUrl = item["source_url"]?.jsonPrimitive?.content.orEmpty(),
-                localResourcePath = asset.removePrefix("assets/").let { "files/vaktelya_${it.substringAfterLast('/').lowercase().replace('-', '_')}" },
+                localResourcePath = asset.removePrefix("assets/").let { "files/vaktelya_${it.substringAfterLast('/').lowercase()}" },
             )
         }
     }.getOrDefault(emptyList())

@@ -36,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -45,8 +46,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.ferdidrgn.hudaquran.audio.PlaybackStatus
+import hudaquran.shared.generated.resources.Res
+import org.ferdidrgn.hudaquran.data.local.VaktelyaCatalog
+import org.ferdidrgn.hudaquran.data.local.AppLanguage
 import org.ferdidrgn.hudaquran.di.AppContainer
 import org.ferdidrgn.hudaquran.domain.model.Reciter
+import org.ferdidrgn.hudaquran.domain.model.QuranEditions
 import org.ferdidrgn.hudaquran.domain.model.Surah
 import org.ferdidrgn.hudaquran.domain.model.localizedSurahName
 
@@ -62,9 +67,13 @@ fun TvHomeScreen(
     val lastRead by preferences.lastRead.collectAsState()
     val nowPlaying by playback.nowPlaying.collectAsState()
     val playerState by playback.playerState.collectAsState()
+    val audioState by AppContainer.audioPlayer.state.collectAsState()
     val appLanguage by preferences.appLanguage.collectAsState()
+    val turkish = appLanguage == AppLanguage.TURKISH
+    val compact = LocalConfiguration.current.screenHeightDp < 500
     val scope = rememberCoroutineScope()
     val resumeFocus = remember { FocusRequester() }
+    val firstSurahFocus = remember { FocusRequester() }
 
     var surahs by remember { mutableStateOf<List<Surah>>(emptyList()) }
     var reciters by remember { mutableStateOf<List<Reciter>>(emptyList()) }
@@ -74,8 +83,11 @@ fun TvHomeScreen(
     var loadAttempt by remember { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var selectedReciterId by remember { mutableStateOf(preferences.selectedReciter) }
+    val esmaAudioUri = remember { Res.getUri(VaktelyaCatalog.esmaLocalResourcePath) }
+    val esmaPlaying = audioState.currentUrl == esmaAudioUri && audioState.status == PlaybackStatus.PLAYING
+    var esmaFocused by remember { mutableStateOf(false) }
 
-    LaunchedEffect(loadAttempt) {
+    LaunchedEffect(loadAttempt, appLanguage) {
         loading = true
         catalogError = false
         error = null
@@ -84,7 +96,8 @@ fun TvHomeScreen(
             reciters = repository.getReciters()
         }.onFailure {
             catalogError = true
-            error = "Kur\u2019an listesi y\u00FCklenemedi. Ba\u011Flant\u0131n\u0131 kontrol edip yeniden deneyin."
+            error = if (turkish) "Kur’an listesi yüklenemedi. Bağlantını kontrol edip yeniden dene."
+            else "Qur'an catalogue could not be loaded. Check your connection and try again."
         }
         loading = false
     }
@@ -102,7 +115,8 @@ fun TvHomeScreen(
                     surahNumber = surah.number,
                     reciterEdition = selectedReciterId,
                 )
-                if (selectedReciterId.startsWith("qf.ayah.")) {
+                if (!selectedReciterId.startsWith("qf.chapter.") &&
+                    !QuranEditions.hasCompleteSurahRecording(selectedReciterId)) {
                     playback.playQueue(
                         queue = detail.ayahs,
                         startIndex = (startAyah - 1).coerceIn(0, detail.ayahs.lastIndex.coerceAtLeast(0)),
@@ -119,7 +133,10 @@ fun TvHomeScreen(
                     )
                 }
                 onOpenPlayer()
-            }.onFailure { error = "Ses a\u00E7\u0131lamad\u0131. Daha sonra tekrar deneyin." }
+            }.onFailure {
+                error = if (turkish) "Ses açılamadı. Daha sonra tekrar dene."
+                else "Audio could not be opened. Try again later."
+            }
             busy = false
         }
     }
@@ -147,14 +164,17 @@ fun TvHomeScreen(
         val surah = saved?.let { item -> surahs.firstOrNull { it.number == item.surahNumber } }
         if (surah != null) {
             playSurah(surah, saved?.numberInSurah ?: 1)
+        } else if (surahs.isNotEmpty()) {
+            firstSurahFocus.requestFocus()
         } else {
-            error = "Hen\u00FCz devam edilecek bir yer yok. A\u015Fa\u011F\u0131dan bir sure se\u00E7in."
+            error = if (turkish) "Henüz devam edilecek bir yer yok. Aşağıdan bir sure seç."
+            else "There is no listening position yet. Choose a surah below."
         }
     }
 
     Column(
-        modifier = modifier.fillMaxSize().padding(horizontal = 44.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = modifier.fillMaxSize().padding(horizontal = if (compact) 24.dp else 44.dp, vertical = if (compact) 12.dp else 28.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 16.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -162,34 +182,57 @@ fun TvHomeScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Huda Kur\u2019an", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                Text("Huda Kur\u2019an", style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                 Text(
-                    "Televizyonda dinle ve kald\u0131\u011F\u0131n yerden s\u00FCrd\u00FCr",
-                    style = MaterialTheme.typography.titleMedium,
+                    if (turkish) "Televizyonda dinle ve kaldığın yerden sürdür"
+                    else "Listen on TV and resume where you left off",
+                    style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (compact) 1 else 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             TvFocusButton(
                 label = when {
-                    busy -> "Haz\u0131rlan\u0131yor\u2026"
-                    nowPlaying != null -> "Dinlemeye devam et"
-                    lastRead != null -> "Son kald\u0131\u011F\u0131n yerden ba\u015Fla"
-                    else -> "Bir sure se\u00E7"
+                    busy -> if (turkish) "Hazırlanıyor…" else "Preparing…"
+                    nowPlaying != null -> if (turkish) "Dinlemeye devam et" else "Continue listening"
+                    lastRead != null -> if (compact) { if (turkish) "Devam et" else "Resume" }
+                        else if (turkish) "Son kaldığın yerden başla" else "Resume last position"
+                    else -> if (turkish) "Bir sure seç" else "Choose a surah"
                 },
                 onClick = ::continueListening,
-                modifier = Modifier.width(330.dp).height(76.dp).focusRequester(resumeFocus),
+                modifier = Modifier.width(if (compact) 220.dp else 330.dp).height(if (compact) 52.dp else 76.dp).focusRequester(resumeFocus),
                 prominent = true,
                 enabled = !busy,
             )
             if (nowPlaying != null) {
                 Spacer(Modifier.width(12.dp))
                 TvFocusButton(
-                    label = "Oynat\u0131c\u0131y\u0131 a\u00E7",
+                    label = if (turkish) "Oynatıcıyı aç" else "Open player",
                     onClick = onOpenPlayer,
-                    modifier = Modifier.height(76.dp),
+                    modifier = Modifier.height(if (compact) 52.dp else 76.dp),
                 )
             }
         }
+
+        TvFocusButton(
+            label = if (esmaPlaying) {
+                if (turkish) "Esmâü’l-Hüsnâ dinletisini duraklat" else "Pause the 99 Names of Allah"
+            } else {
+                if (turkish) "Esmâü’l-Hüsnâ’nın 99 ismini dinle" else "Listen to the 99 Names of Allah"
+            },
+            supporting = if (compact) null else if (turkish) "Toplu Arapça kayıt · CC0" else "Complete Arabic recording · CC0",
+            onClick = {
+                when {
+                    esmaPlaying -> AppContainer.audioPlayer.pause()
+                    audioState.currentUrl == esmaAudioUri && audioState.status == PlaybackStatus.PAUSED ->
+                        AppContainer.audioPlayer.resume()
+                    else -> AppContainer.audioPlayer.play(esmaAudioUri)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(if (compact) 1f else 0.72f).height(if (compact) 52.dp else 76.dp).onFocusChanged { esmaFocused = it.isFocused },
+            prominent = esmaFocused,
+        )
 
         error?.let { message ->
             Row(
@@ -205,7 +248,11 @@ fun TvHomeScreen(
                 )
                 if (catalogError) {
                     TvFocusButton(
-                        label = if (loading) "Y\u00FCkleniyor\u2026" else "Yeniden dene",
+                        label = if (loading) {
+                            if (turkish) "Yükleniyor…" else "Loading…"
+                        } else {
+                            if (turkish) "Yeniden dene" else "Try again"
+                        },
                         onClick = { loadAttempt++ },
                         enabled = !loading,
                     )
@@ -213,14 +260,15 @@ fun TvHomeScreen(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("K\u0131raat\u00E7\u0131", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Column(verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
+            Text(if (turkish) "Kıraatçı" else "Reciter", style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             if (reciters.isEmpty() && loading) {
                 CircularProgressIndicator(modifier = Modifier.size(28.dp))
             } else {
                 LazyRow(
+                    modifier = Modifier.fillMaxWidth().height(if (compact) 56.dp else 80.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(vertical = 4.dp),
+                    contentPadding = PaddingValues(vertical = if (compact) 2.dp else 4.dp),
                 ) {
                     items(reciters, key = { it.identifier }) { reciter ->
                         TvFocusButton(
@@ -230,6 +278,7 @@ fun TvHomeScreen(
                                 preferences.selectedReciter = reciter.identifier
                             },
                             selected = reciter.identifier == selectedReciterId,
+                            modifier = Modifier.height(if (compact) 52.dp else 72.dp),
                         )
                     }
                 }
@@ -237,7 +286,7 @@ fun TvHomeScreen(
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Sureler", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Text(if (turkish) "Sureler" else "Surahs", style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             if (busy) {
                 Spacer(Modifier.width(12.dp))
                 CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -249,10 +298,10 @@ fun TvHomeScreen(
                 CircularProgressIndicator()
             }
             surahs.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Text(error ?: "Sure listesi bulunamad\u0131.", style = MaterialTheme.typography.titleLarge)
+                Text(error ?: if (turkish) "Sure listesi bulunamadı." else "No surahs found.", style = MaterialTheme.typography.titleLarge)
             }
             else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
+                columns = GridCells.Fixed(if (compact) 2 else 4),
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(bottom = 16.dp, end = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -261,9 +310,10 @@ fun TvHomeScreen(
                 items(surahs, key = { it.number }) { surah ->
                     TvFocusButton(
                         label = "${surah.number}. ${localizedSurahName(surah.number, surah.name, appLanguage)}",
-                        supporting = "${surah.numberOfAyahs} ayet",
+                        supporting = if (turkish) "${surah.numberOfAyahs} ayet" else "${surah.numberOfAyahs} verses",
                         onClick = { playSurah(surah) },
-                        modifier = Modifier.fillMaxWidth().height(76.dp),
+                        modifier = Modifier.fillMaxWidth().height(if (compact) 64.dp else 76.dp)
+                            .then(if (surah.number == surahs.first().number) Modifier.focusRequester(firstSurahFocus) else Modifier),
                     )
                 }
             }

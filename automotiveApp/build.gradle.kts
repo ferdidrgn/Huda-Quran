@@ -94,8 +94,12 @@ android {
 }
 
 dependencies {
+    implementation(libs.kotlinx.coroutines.core)
     implementation(libs.androidx.car.app)
     implementation(libs.androidx.car.app.automotive)
+    // CarAppActivity extends FragmentActivity. Keep Fragment compatible with the
+    // modern Activity dependency so release lint can resolve that inheritance.
+    implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.media)
     // The AAOS media-only artifact doesn't need phone monetization, Wear Data Layer, or Firebase.
     // Cast UI/provider metadata is not registered; the shared AudioPlayer currently links the Cast
@@ -105,6 +109,7 @@ dependencies {
         exclude(group = "com.google.android.gms", module = "play-services-wearable")
         exclude(group = "com.google.firebase")
         exclude(group = "com.revenuecat.purchases")
+        exclude(group = "com.google.android.gms", module = "play-services-code-scanner")
     }
     // Cast's media transfer backend uses Firebase's small encoder/protobuf utilities. Keep only
     // those required codecs, without pulling AAOS Firebase analytics/messaging/crash reporting.
