@@ -6,7 +6,6 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,7 +34,8 @@ import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.ScrollIndicator
+import androidx.wear.compose.material3.AppScaffold
+import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.MessageEvent
@@ -189,7 +189,8 @@ private fun PrayerTimesScreen(
     val nextPrayer = snapshot?.nextPrayer(now)
     val scrollState = rememberScrollState()
     val focusRequester = remember { FocusRequester() }
-    Box(Modifier.fillMaxSize()) {
+    AppScaffold {
+    ScreenScaffold(scrollState = scrollState) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -251,9 +252,7 @@ private fun PrayerTimesScreen(
             Text(stringResource(if (refreshing) R.string.wear_prayer_refreshing_button else R.string.wear_prayer_refresh))
         }
         }
-        if (scrollState.maxValue > 0) {
-            ScrollIndicator(state = scrollState, modifier = Modifier.align(Alignment.CenterEnd))
-        }
+    }
     }
 }
 
