@@ -20,7 +20,8 @@ import org.ferdidrgn.hudaquran.data.local.AppPreferences
 import org.ferdidrgn.hudaquran.data.local.PrayerNotificationSound
 
 /** Gentle channel: default importance (a sound, no pop-over), the app's soft chime. */
-private const val CHANNEL_PREFIX = "huda_prayer_v2_"
+private const val CHANNEL_PREFIX = "huda_prayer_v3_"
+private const val OLD_CHANNEL_PREFIX = "huda_prayer_v2_"
 private const val LEGACY_CHANNEL_ID = "huda_quran_prayer"
 
 private const val EXTRA_ID = "reminder_id"
@@ -127,6 +128,9 @@ private fun ensureChannel(context: Context): String {
     // The old channel was high-importance with the default system sound — the harsh alert users
     // disliked. A channel's sound can't be changed after creation, hence the new id.
     manager.deleteNotificationChannel(LEGACY_CHANNEL_ID)
+    // v2 channels keep pointing at the old, long double-beep sound.
+    manager.notificationChannels.filter { it.id.startsWith(OLD_CHANNEL_PREFIX) }
+        .forEach { manager.deleteNotificationChannel(it.id) }
     val id = channelId(context)
     if (manager.getNotificationChannel(id) != null) return id
     val prefs = AppPreferences()
