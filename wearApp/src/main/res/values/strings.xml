@@ -65,4 +65,6 @@
     <string name="wear_prayer_hours_ago">%1$d sa önce</string>
     <string name="wear_prayer_days_ago">%1$d gün önce</string>
     <string name="wear_prayer_stale">Eski veri · %1$s</string>
+    <string name="wear_stop">Sesi durdur</string>
+    <string name="wear_playing_on_watch">Saatte çalıyor.</string>
 </resources>

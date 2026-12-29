@@ -1,9 +1,9 @@
 Huda Quran for Wear OS
 
-Read the Quran from your watch: browse all 114 surahs or 30 juz, view the original Arabic verses with your selected translation, and move through the reading in short, watch-sized pages.
+Read the Quran on your watch: open all 114 surahs or 30 juz and view the Arabic verses with a translation.
 
-Choose from the available reciters and start surah or juz playback. Audio continues through the paired Huda Quran phone app, and the watch gives you playback controls while you move through your day.
+Choose a reciter and listen to a surah or juz. Audio plays on your phone when it is connected, otherwise on the watch, and continues in the background.
 
-Add Huda Quran Tiles to your watch for quick access to Quran playback, Dhikr, and prayer times. Tiles are available from the Wear OS tile carousel.
+Wear OS Tiles: add the Quran player, Dhikr counter and prayer times tiles to your watch tile carousel.
 
-The Wear OS app pairs with Huda Quran on Android. Quran text, translations, and reciter information are provided by the paired phone; audio playback runs on the phone and can continue in the background.
+The Huda Quran phone app is required to control phone playback and to sync prayer times. Reading and listening work on the watch alone with an internet connection.

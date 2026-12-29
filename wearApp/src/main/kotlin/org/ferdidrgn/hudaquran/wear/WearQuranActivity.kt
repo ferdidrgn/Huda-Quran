@@ -1,6 +1,8 @@
 package org.ferdidrgn.hudaquran.wear
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -24,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -39,10 +42,12 @@ import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.concurrent.thread
 
 private const val QURAN_REQUEST_PATH = "/huda/quran/request"
 private const val QURAN_RESPONSE_PATH = "/huda/quran/response"
 private const val WATCH_PAGE_SIZE = 4
+private const val PHONE_TIMEOUT_MS = 6_000L
 
 private enum class QuranScreen { HOME, SURAHS, JUZZES, RECITERS, READER }
 private data class WearSurah(val number: Int, val name: String, val englishName: String, val ayahCount: Int)
@@ -117,7 +122,12 @@ class WearQuranActivity : ComponentActivity(), MessageClient.OnMessageReceivedLi
         if (event.path != QURAN_RESPONSE_PATH) return
         val response = runCatching { JSONObject(String(event.data, Charsets.UTF_8)) }.getOrNull() ?: return
         if (response.optLong("requestId") != pendingRequestId) return
-        runOnUiThread { applyResponse(response) }
+        runOnUiThread {
+            if (response.optLong("requestId") == pendingRequestId) {
+                pendingRequestId = 0L
+                applyResponse(response)
+            }
+        }
     }
 
     private fun loadCatalog() {
@@ -181,25 +191,50 @@ class WearQuranActivity : ComponentActivity(), MessageClient.OnMessageReceivedLi
         val requestId = ++requestSequence
         pendingRequestId = requestId
         payload.put("requestId", requestId)
+        // No answer (no phone, or an older phone app): load on the watch instead.
+        Handler(Looper.getMainLooper()).postDelayed({ loadDirect(requestId, payload) }, PHONE_TIMEOUT_MS)
         nodeClient.connectedNodes
             .addOnSuccessListener { nodes ->
                 val phone = nodes.firstOrNull { it.isNearby } ?: nodes.firstOrNull()
                 if (phone == null) {
-                    state = state.copy(loading = false, message = getString(R.string.wear_phone_required))
+                    loadDirect(requestId, payload)
                     return@addOnSuccessListener
                 }
                 messageClient.sendMessage(phone.id, QURAN_REQUEST_PATH, payload.toString().toByteArray(Charsets.UTF_8))
-                    .addOnFailureListener {
-                        if (pendingRequestId == requestId) {
-                            state = state.copy(loading = false, message = getString(R.string.wear_phone_unavailable))
-                        }
-                    }
+                    .addOnFailureListener { loadDirect(requestId, payload) }
             }
-            .addOnFailureListener {
-                if (pendingRequestId == requestId) {
-                    state = state.copy(loading = false, message = getString(R.string.wear_phone_unavailable))
+            .addOnFailureListener { loadDirect(requestId, payload) }
+    }
+
+    private fun loadDirect(requestId: Long, payload: JSONObject) {
+        if (pendingRequestId != requestId) return
+        pendingRequestId = 0L
+        val action = payload.optString("action")
+        val kind = payload.optString("kind")
+        val number = payload.optInt("number")
+        thread {
+            val result = runCatching {
+                when (action) {
+                    "catalog" -> WearQuranDirect.catalog() to null
+                    "page" -> WearQuranDirect.page(kind, number, payload.optInt("offset")) to null
+                    else -> null to WearQuranDirect.audioUrls(kind, number, payload.optString("reciterId"))
                 }
             }
+            runOnUiThread {
+                result.onSuccess { (response, urls) ->
+                    if (response != null) applyResponse(response)
+                    if (urls != null) {
+                        startForegroundService(
+                            Intent(this, WearAudioService::class.java)
+                                .putStringArrayListExtra(WearAudioService.EXTRA_URLS, urls),
+                        )
+                        state = state.copy(loading = false, message = getString(R.string.wear_playing_on_watch))
+                    }
+                }.onFailure {
+                    state = state.copy(loading = false, message = getString(R.string.wear_quran_load_failed))
+                }
+            }
+        }
     }
 
     private fun applyResponse(response: JSONObject) {
@@ -277,6 +312,13 @@ private fun WearQuranScreen(
             Text(stringResource(R.string.wear_quran_title), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             if (state.loading) Text(stringResource(R.string.wear_loading_state), style = MaterialTheme.typography.labelSmall)
             if (state.message.isNotBlank()) Text(state.message, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+
+            if (WearAudioService.playing) {
+                val context = LocalContext.current
+                Button(onClick = { context.stopService(Intent(context, WearAudioService::class.java)) }) {
+                    Text(stringResource(R.string.wear_stop))
+                }
+            }
 
             when (state.screen) {
                 QuranScreen.HOME -> {
