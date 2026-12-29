@@ -95,8 +95,6 @@ android {
 
 dependencies {
     implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.androidx.car.app)
-    implementation(libs.androidx.car.app.automotive)
     // CarAppActivity extends FragmentActivity. Keep Fragment compatible with the
     // modern Activity dependency so release lint can resolve that inheritance.
     implementation(libs.androidx.fragment.ktx)
