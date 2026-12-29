@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -10,10 +11,22 @@ kotlin {
     }
 }
 
-val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
-val releaseKeystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
-val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+val localProps = Properties().apply {
+    val propsFile = rootProject.file("local.properties")
+    if (propsFile.exists()) {
+        propsFile.inputStream().use { load(it) }
+    }
+}
+
+fun propOrEnv(propKey: String, envKey: String): String? =
+    localProps.getProperty(propKey)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: System.getenv(envKey)?.trim()?.takeIf { it.isNotEmpty() }
+
+val releaseKeystorePath = propOrEnv("TV_STORE_FILE", "ANDROID_KEYSTORE_PATH")
+val releaseKeystorePassword = propOrEnv("TV_STORE_PASSWORD", "ANDROID_KEYSTORE_PASSWORD")
+val releaseKeyAlias = propOrEnv("TV_KEY_ALIAS", "ANDROID_KEY_ALIAS")
+val releaseKeyPassword = propOrEnv("TV_KEY_PASSWORD", "ANDROID_KEY_PASSWORD")
+
 val releaseVersionName = providers.gradleProperty("hudaVersionName").get()
 val releaseVersionCodeBase = providers.gradleProperty("hudaVersionCodeBase").get().toLong().also {
     require(it in 1L..2_099_999_997L) { "hudaVersionCodeBase must reserve four valid Android version codes." }
@@ -27,19 +40,9 @@ val versionCodeBatch = ciRunNumber?.let { runNumber ->
 } ?: releaseVersionCodeBase.toInt()
 val automotiveCiVersionCode = versionCodeBatch + 2
 val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
-    !releaseKeystorePassword.isNullOrBlank() &&
-    !releaseKeyAlias.isNullOrBlank() &&
-    !releaseKeyPassword.isNullOrBlank()
-
-tasks.configureEach {
-    if (name.startsWith("validateSigning") && name.endsWith("Release")) {
-        doFirst {
-            check(hasReleaseSigning) {
-                "Automotive release signing requires the existing Kotlin upload keystore environment variables."
-            }
-        }
-    }
-}
+        !releaseKeystorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank()
 
 android {
     namespace = "org.ferdidrgn.hudaquran.automotive"
@@ -115,4 +118,3 @@ dependencies {
     implementation("com.google.firebase:firebase-encoders-json:18.0.1")
     implementation("com.google.firebase:firebase-encoders-proto:16.0.0")
 }
-

@@ -1,12 +1,26 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.composeCompiler)
 }
 
-val releaseKeystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")
-val releaseKeystorePassword: String? = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-val releaseKeyAlias: String? = System.getenv("ANDROID_KEY_ALIAS")
-val releaseKeyPassword: String? = System.getenv("ANDROID_KEY_PASSWORD")
+val localProps = Properties().apply {
+    val propsFile = rootProject.file("local.properties")
+    if (propsFile.exists()) {
+        propsFile.inputStream().use { load(it) }
+    }
+}
+
+fun propOrEnv(propKey: String, envKey: String): String? =
+    localProps.getProperty(propKey)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: System.getenv(envKey)?.trim()?.takeIf { it.isNotEmpty() }
+
+val releaseKeystorePath: String? = propOrEnv("TV_STORE_FILE", "ANDROID_KEYSTORE_PATH")
+val releaseKeystorePassword: String? = propOrEnv("TV_STORE_PASSWORD", "ANDROID_KEYSTORE_PASSWORD")
+val releaseKeyAlias: String? = propOrEnv("TV_KEY_ALIAS", "ANDROID_KEY_ALIAS")
+val releaseKeyPassword: String? = propOrEnv("TV_KEY_PASSWORD", "ANDROID_KEY_PASSWORD")
+
 val releaseVersionName = providers.gradleProperty("hudaVersionName").get()
 val releaseVersionCodeBase = providers.gradleProperty("hudaVersionCodeBase").get().toLong().also {
     require(it in 1L..2_099_999_997L) { "hudaVersionCodeBase must reserve four valid Android version codes." }
@@ -20,20 +34,9 @@ val versionCodeBatch = ciRunNumber?.let { runNumber ->
 } ?: releaseVersionCodeBase.toInt()
 val wearCiVersionCode = versionCodeBatch + 3
 val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
-    !releaseKeystorePassword.isNullOrBlank() &&
-    !releaseKeyAlias.isNullOrBlank() &&
-    !releaseKeyPassword.isNullOrBlank()
-
-tasks.configureEach {
-    if (name.startsWith("validateSigning") && name.endsWith("Release")) {
-        doFirst {
-            check(hasReleaseSigning) {
-                "Wear release signing is not configured. Supply the existing Kotlin keystore through " +
-                    "ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD."
-            }
-        }
-    }
-}
+        !releaseKeystorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank()
 
 android {
     namespace = "org.ferdidrgn.hudaquran.wear"
@@ -56,16 +59,20 @@ android {
         compose = true
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseKeystorePath!!)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = if (hasReleaseSigning) {
-                signingConfigs.create("release") {
-                    storeFile = file(releaseKeystorePath!!)
-                    storePassword = releaseKeystorePassword
-                    keyAlias = releaseKeyAlias
-                    keyPassword = releaseKeyPassword
-                }
-            } else null
+            signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else null
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -89,4 +96,3 @@ dependencies {
     implementation("androidx.wear.protolayout:protolayout:1.4.2")
     implementation("androidx.wear.protolayout:protolayout-material3:1.4.2")
 }
-

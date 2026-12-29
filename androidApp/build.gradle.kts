@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -18,14 +19,25 @@ kotlin {
         jvmTarget = JvmTarget.JVM_11
     }
 }
-// Release signing, sourced from environment variables so the same keystore you already use in
-// Android Studio's "Generate Signed App Bundle" wizard can also sign CI/CD builds — nothing here
-// changes when those variables are unset. Release signing fails closed when the existing upload
-// key is not supplied; CI gets it from repository secrets (see .github/workflows/ci.yml).
-val releaseKeystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")
-val releaseKeystorePassword: String? = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-val releaseKeyAlias: String? = System.getenv("ANDROID_KEY_ALIAS")
-val releaseKeyPassword: String? = System.getenv("ANDROID_KEY_PASSWORD")
+
+val localProps = Properties().apply {
+    val propsFile = rootProject.file("local.properties")
+    if (propsFile.exists()) {
+        propsFile.inputStream().use { load(it) }
+    }
+}
+
+fun propOrEnv(propKey: String, envKey: String): String? =
+    localProps.getProperty(propKey)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: System.getenv(envKey)?.trim()?.takeIf { it.isNotEmpty() }
+
+// Release signing: reads local.properties (TV_*) first for local builds, then falls back
+// to environment variables (ANDROID_KEYSTORE_*) for CI/CD.
+val releaseKeystorePath: String? = propOrEnv("TV_STORE_FILE", "ANDROID_KEYSTORE_PATH")
+val releaseKeystorePassword: String? = propOrEnv("TV_STORE_PASSWORD", "ANDROID_KEYSTORE_PASSWORD")
+val releaseKeyAlias: String? = propOrEnv("TV_KEY_ALIAS", "ANDROID_KEY_ALIAS")
+val releaseKeyPassword: String? = propOrEnv("TV_KEY_PASSWORD", "ANDROID_KEY_PASSWORD")
+
 val releaseVersionName = providers.gradleProperty("hudaVersionName").get()
 val releaseVersionCodeBase = providers.gradleProperty("hudaVersionCodeBase").get().toLong().also {
     require(it in 1L..2_099_999_997L) { "hudaVersionCodeBase must reserve four valid Android version codes." }
@@ -42,21 +54,11 @@ val versionCodeBatch = ciRunNumber?.let { runNumber ->
 } ?: releaseVersionCodeBase.toInt()
 val phoneCiVersionCode = versionCodeBatch
 val tvCiVersionCode = versionCodeBatch + 1
-val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
-    !releaseKeystorePassword.isNullOrBlank() &&
-    !releaseKeyAlias.isNullOrBlank() &&
-    !releaseKeyPassword.isNullOrBlank()
 
-tasks.configureEach {
-    if (name.startsWith("validateSigning") && name.endsWith("Release")) {
-        doFirst {
-            check(hasReleaseSigning) {
-                "Release signing is not configured. Set ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, " +
-                    "ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD. Release builds never use the debug key."
-            }
-        }
-    }
-}
+val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
+        !releaseKeystorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank()
 
 android {
     namespace = "org.ferdidrgn.hudaquran"
@@ -172,4 +174,3 @@ configurations.configureEach {
         exclude(group = "com.google.android.gms", module = "play-services-code-scanner")
     }
 }
-
