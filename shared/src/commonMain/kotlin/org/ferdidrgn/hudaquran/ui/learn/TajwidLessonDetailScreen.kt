@@ -1,5 +1,12 @@
 package org.ferdidrgn.hudaquran.ui.learn
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +21,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -68,6 +74,7 @@ fun TajwidLessonDetailScreen(
     val lesson = tajwidCourse.firstOrNull { it.id == lessonId }
     var showPractice by remember(lessonId) { mutableStateOf(false) }
     AppBackHandler(enabled = showPractice) { showPractice = false }
+    var hideReadings by remember(lessonId) { mutableStateOf(false) }
     val pronouncer = remember { LetterPronouncer() }
     DisposableEffect(Unit) {
         onDispose { pronouncer.release() }
@@ -136,19 +143,31 @@ fun TajwidLessonDetailScreen(
                                 }
                             }
                         }
+                        item(key = "memorize_toggle", span = { GridItemSpan(maxLineSpan) }) {
+                            OutlinedButton(onClick = { hideReadings = !hideReadings }, modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    when {
+                                        hideReadings && useTurkish -> "Ezber modunu kapat"
+                                        hideReadings -> "Turn off memorize mode"
+                                        useTurkish -> "Ezber modu: okunuşları gizle, karta dokunup kontrol et"
+                                        else -> "Memorize mode: hide readings, tap a card to check"
+                                    },
+                                )
+                            }
+                        }
                         if (lesson.order == 1) {
                             item(key = "fatiha_listen_repeat", span = { GridItemSpan(maxLineSpan) }) {
                                 FatihaListenRepeat(useTurkish)
                             }
                         }
                         items(examples.subList(0, midCount), key = { it.arabic + it.transliteration }) { example ->
-                            ExampleCard(example, strings.pronounceContentDescription, canPronounce) { pronouncer.speak(example.arabic) }
+                            ExampleCard(example, strings.pronounceContentDescription, canPronounce, hideReadings) { pronouncer.speak(example.arabic) }
                         }
                         if (showAds) {
                             item(span = { GridItemSpan(maxLineSpan) }) { AdBannerCard(modifier = Modifier.padding(vertical = 4.dp)) }
                         }
                         items(examples.subList(midCount, examples.size), key = { it.arabic + it.transliteration }) { example ->
-                            ExampleCard(example, strings.pronounceContentDescription, canPronounce) { pronouncer.speak(example.arabic) }
+                            ExampleCard(example, strings.pronounceContentDescription, canPronounce, hideReadings) { pronouncer.speak(example.arabic) }
                         }
                         if (showAds) {
                             item(span = { GridItemSpan(maxLineSpan) }) { AdBannerCard(modifier = Modifier.padding(top = 4.dp)) }
@@ -166,22 +185,54 @@ private fun ExampleCard(
     example: TajwidExample,
     pronounceDescription: String,
     canPronounce: Boolean,
+    hideReading: Boolean,
     onPronounce: () -> Unit,
 ) {
-    GlassSurface(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 14.dp, horizontal = 8.dp)) {
-        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(example.arabic, fontSize = 34.sp, lineHeight = 52.sp, fontFamily = LocalArabicFontFamily.current, color = MaterialTheme.colorScheme.primary)
-            Text(example.transliteration, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+    var revealed by remember(example, hideReading) { mutableStateOf(!hideReading) }
+    var taps by remember(example) { mutableStateOf(0) }
+    val scale = remember(example) { Animatable(1f) }
+    LaunchedEffect(taps) {
+        if (taps > 0) {
+            scale.animateTo(1.18f, tween(durationMillis = 120))
+            scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+        }
+    }
+    GlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(vertical = 14.dp, horizontal = 8.dp),
+        onClick = {
+            taps++
+            revealed = true
+            if (canPronounce) onPronounce()
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().animateContentSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Text(
-                example.explanation,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+                example.arabic,
+                modifier = Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value },
+                fontSize = 34.sp,
+                lineHeight = 52.sp,
+                fontFamily = LocalArabicFontFamily.current,
+                color = MaterialTheme.colorScheme.primary,
             )
-            if (canPronounce) IconButton(onClick = onPronounce) {
+            if (revealed) {
+                Text(example.transliteration, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    example.explanation,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            } else {
+                Text("؟", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (canPronounce) {
                 Icon(
                     Icons.AutoMirrored.Filled.VolumeUp,
-                    contentDescription = "$pronounceDescription: ${example.transliteration}",
+                    contentDescription = if (revealed) "$pronounceDescription: ${example.transliteration}" else pronounceDescription,
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
