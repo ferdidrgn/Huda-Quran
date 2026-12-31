@@ -1,5 +1,6 @@
 package org.ferdidrgn.hudaquran.wear
 
+import androidx.compose.ui.platform.LocalContext
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -235,7 +236,7 @@ private fun PrayerTimesScreen(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                stringResource(R.string.wear_prayer_synced_at, freshness(snapshot.syncedAtMillis)),
+                stringResource(R.string.wear_prayer_synced_at, LocalContext.current.freshness(snapshot.syncedAtMillis)),
                 style = MaterialTheme.typography.labelSmall,
                 textAlign = TextAlign.Center,
             )
@@ -256,12 +257,12 @@ private fun PrayerTimesScreen(
     }
 }
 
-private fun freshness(syncedAt: Long): String {
+private fun android.content.Context.freshness(syncedAt: Long): String {
     val minutes = ((System.currentTimeMillis() - syncedAt).coerceAtLeast(0L)) / 60_000L
     return when {
-        minutes < 1 -> "şimdi"
-        minutes < 60 -> "$minutes dk önce"
-        minutes < 24 * 60 -> "${minutes / 60} sa önce"
-        else -> "${minutes / (24 * 60)} gün önce"
+        minutes < 1 -> getString(R.string.wear_prayer_just_now)
+        minutes < 60 -> getString(R.string.wear_prayer_minutes_ago, minutes.toInt())
+        minutes < 24 * 60 -> getString(R.string.wear_prayer_hours_ago, (minutes / 60).toInt())
+        else -> getString(R.string.wear_prayer_days_ago, (minutes / (24 * 60)).toInt())
     }
 }

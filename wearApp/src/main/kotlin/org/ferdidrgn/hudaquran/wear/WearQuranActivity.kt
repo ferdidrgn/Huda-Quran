@@ -142,7 +142,7 @@ class WearQuranActivity : ComponentActivity(), MessageClient.OnMessageReceivedLi
             number = number,
             offset = 0,
             ayahs = emptyList(),
-            title = if (kind == "juz") "Cüz $number" else "",
+            title = if (kind == "juz") getString(R.string.wear_quran_juz_number, number) else "",
             message = "",
         )
         loadPage(0)
@@ -216,7 +216,7 @@ class WearQuranActivity : ComponentActivity(), MessageClient.OnMessageReceivedLi
             val result = runCatching {
                 when (action) {
                     "catalog" -> WearQuranDirect.catalog() to null
-                    "page" -> WearQuranDirect.page(kind, number, payload.optInt("offset")) to null
+                    "page" -> WearQuranDirect.page(kind, number, payload.optInt("offset"), getString(R.string.wear_quran_juz_number, number)) to null
                     else -> null to WearQuranDirect.audioUrls(kind, number, payload.optString("reciterId"))
                 }
             }

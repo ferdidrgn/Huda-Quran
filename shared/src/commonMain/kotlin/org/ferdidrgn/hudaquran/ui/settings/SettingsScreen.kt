@@ -469,18 +469,19 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    val names = notificationSoundNames(preferences.appLanguage.collectAsState().value)
                     val soundChoices = listOf(
-                        PrayerNotificationSound.SILENT to "Sessiz",
-                        PrayerNotificationSound.DEFAULT to "Varsayılan",
-                        PrayerNotificationSound.ADHAN_1 to "Ezan 1",
-                        PrayerNotificationSound.ADHAN_2 to "Ezan 2",
-                        PrayerNotificationSound.ADHAN_3 to "Ezan 3",
-                        PrayerNotificationSound.NOTIFICATION_TONE to "Bildirim tonu",
-                        PrayerNotificationSound.BEEP to "Kısa bip",
-                        PrayerNotificationSound.DOUBLE_BEEP to "Çift bip",
+                        PrayerNotificationSound.SILENT to names[0],
+                        PrayerNotificationSound.DEFAULT to names[1],
+                        PrayerNotificationSound.ADHAN_1 to "${names[2]} 1",
+                        PrayerNotificationSound.ADHAN_2 to "${names[2]} 2",
+                        PrayerNotificationSound.ADHAN_3 to "${names[2]} 3",
+                        PrayerNotificationSound.NOTIFICATION_TONE to names[3],
+                        PrayerNotificationSound.BEEP to names[4],
+                        PrayerNotificationSound.DOUBLE_BEEP to names[5],
                     )
                     val availableSounds = if (currentPlatform == Platform.ANDROID) {
-                        soundChoices + (PrayerNotificationSound.ADHAN_COMMONS to "Ezan · Wikimedia")
+                        soundChoices + (PrayerNotificationSound.ADHAN_COMMONS to "${names[2]} · Wikimedia")
                     } else soundChoices
                     availableSounds.forEach { (sound, label) ->
                         FilterPill(label = label, selected = notificationSound == sound, onClick = {
@@ -1143,4 +1144,16 @@ private fun ReminderSwitchRow(label: String, checked: Boolean, onChange: (Boolea
             colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
         )
     }
+}
+
+/** Silent, default, adhan, notification tone, short beep, double beep. */
+private fun notificationSoundNames(language: AppLanguage): List<String> = when (language) {
+    AppLanguage.TURKISH -> listOf("Sessiz", "Varsayılan", "Ezan", "Bildirim tonu", "Kısa bip", "Çift bip")
+    AppLanguage.ENGLISH -> listOf("Silent", "Default", "Adhan", "Notification tone", "Short beep", "Double beep")
+    AppLanguage.ARABIC -> listOf("صامت", "افتراضي", "أذان", "نغمة الإشعار", "صفير قصير", "صفير مزدوج")
+    AppLanguage.GERMAN -> listOf("Stumm", "Standard", "Adhan", "Benachrichtigungston", "Kurzer Piepton", "Doppelter Piepton")
+    AppLanguage.FRENCH -> listOf("Silencieux", "Par défaut", "Adhan", "Son de notification", "Bip court", "Double bip")
+    AppLanguage.UZBEK -> listOf("Ovozsiz", "Standart", "Azon", "Bildirishnoma ohangi", "Qisqa signal", "Ikki marta signal")
+    AppLanguage.KYRGYZ -> listOf("Үнсүз", "Демейки", "Азан", "Билдирме үнү", "Кыска сигнал", "Кош сигнал")
+    AppLanguage.TURKMEN -> listOf("Sessiz", "Adaty", "Azan", "Duýduryş sesi", "Gysga signal", "Goşa signal")
 }

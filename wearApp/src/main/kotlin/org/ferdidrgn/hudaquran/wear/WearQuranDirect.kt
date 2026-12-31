@@ -42,7 +42,7 @@ internal object WearQuranDirect {
         return JSONObject().put("ok", true).put("surahs", surahs).put("reciters", reciters)
     }
 
-    fun page(kind: String, number: Int, offset: Int): JSONObject {
+    fun page(kind: String, number: Int, offset: Int, juzTitle: String): JSONObject {
         val translation = if (Locale.getDefault().language == "tr") "tr.diyanet" else "en.sahih"
         val arabic = ayahs(kind, number, "quran-uthmani")
         val meaning = ayahs(kind, number, translation)
@@ -53,7 +53,7 @@ internal object WearQuranDirect {
                 .put("number", arabic[index].getInt("numberInSurah")).put("arabic", arabic[index].getString("text"))
                 .put("translation", meaning[index].getString("text")))
         }
-        val title = if (kind == "juz") "Cüz $number" else "$number. " + arabic.first().getJSONObject("surah").getString("englishName")
+        val title = if (kind == "juz") juzTitle else "$number. " + arabic.first().getJSONObject("surah").getString("englishName")
         return JSONObject().put("ok", true).put("kind", kind).put("number", number).put("title", title)
             .put("offset", offset).put("total", arabic.size).put("ayahs", page)
     }
