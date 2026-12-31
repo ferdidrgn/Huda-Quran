@@ -121,6 +121,9 @@ fun SurahDetailScreen(
     val nowPlaying by playback.nowPlaying.collectAsState()
     val playerState by playback.playerState.collectAsState()
     val favorites by preferences.favorites.collectAsState()
+    val difficultAyahs by preferences.difficultAyahs.collectAsState()
+    var hideAyahs by remember(surahNumber) { mutableStateOf(false) }
+    var onlyDifficult by remember(surahNumber) { mutableStateOf(false) }
     val appLanguage by preferences.appLanguage.collectAsState()
     val showTranslation by preferences.surahShowTranslation.collectAsState()
     val strings = LocalStrings.current
@@ -199,6 +202,7 @@ fun SurahDetailScreen(
     val playingNumber = currentAyah?.takeIf { it.surahNumber == surahNumber }?.numberInSurah
     LaunchedEffect(playingNumber, detail) {
         val number = playingNumber ?: return@LaunchedEffect
+        if (onlyDifficult) return@LaunchedEffect // list positions differ while filtered
         val loaded = detail ?: return@LaunchedEffect
         val index = loaded.ayahs.indexOfFirst { it.numberInSurah == number }
         if (index < 0) return@LaunchedEffect
@@ -384,6 +388,27 @@ fun SurahDetailScreen(
                                 onClick = { showComparisonPicker = true },
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             ) { Text(comparisonLabel("Meal karşılaştır", "Compare translations")) }
+                            OutlinedButton(
+                                onClick = { hideAyahs = !hideAyahs },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            ) {
+                                Text(
+                                    if (hideAyahs) comparisonLabel("Ayetleri göster", "Show ayahs")
+                                    else comparisonLabel("Ezber: ayetleri gizle", "Memorize: hide ayahs"),
+                                )
+                            }
+                            val difficultCount = loaded.ayahs.count { "$surahNumber:${it.numberInSurah}" in difficultAyahs }
+                            if (difficultCount > 0 || onlyDifficult) {
+                                OutlinedButton(
+                                    onClick = { onlyDifficult = !onlyDifficult },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                ) {
+                                    Text(
+                                        if (onlyDifficult) comparisonLabel("Tüm ayetleri göster", "Show all ayahs")
+                                        else comparisonLabel("Zor ayetleri tekrar et", "Review difficult ayahs") + " ($difficultCount)",
+                                    )
+                                }
+                            }
                             comparisonEdition?.let { edition ->
                                 Text(edition.attribution, style = MaterialTheme.typography.labelMedium)
                                 if (edition.originalSource.isNotBlank()) {
@@ -417,7 +442,12 @@ fun SurahDetailScreen(
                             }
                         }
                     }
-                    itemsIndexed(loaded.ayahs, key = { _, ayah -> ayah.numberInSurah }) { index, ayah ->
+                    val visibleAyahs = loaded.ayahs.withIndex().filter {
+                        !onlyDifficult || "$surahNumber:${it.value.numberInSurah}" in difficultAyahs
+                    }
+                    itemsIndexed(visibleAyahs, key = { _, entry -> entry.value.numberInSurah }) { _, entry ->
+                        val index = entry.index
+                        val ayah = entry.value
                         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             AyahCard(
                                 ayah = ayah,
@@ -437,6 +467,9 @@ fun SurahDetailScreen(
                                 translationColor = mealColor,
                                 arabicFontSize = if (wide) 34.sp else 26.sp,
                                 translationFontSize = if (wide) 19.sp else 16.5.sp,
+                                hideArabic = hideAyahs,
+                                isDifficult = "$surahNumber:${ayah.numberInSurah}" in difficultAyahs,
+                                onDifficultToggle = { preferences.toggleDifficultAyah(surahNumber, ayah.numberInSurah) },
                             )
                             comparisonVerses[ayah.numberInSurah]?.let { alternate ->
                                 Column(

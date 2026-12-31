@@ -27,6 +27,7 @@ class AppPreferences(private val settings: Settings = createSettings()) {
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_THEME_INTRO_SEEN = "theme_intro_seen"
         private const val KEY_FAVORITES = "favorite_ayahs"
+        private const val KEY_DIFFICULT_AYAHS = "difficult_ayahs"
         private const val KEY_HADITH_FAVORITES = "favorite_hadith_ids"
         private const val KEY_DUA_FAVORITES = "favorite_dua_ids"
         private const val KEY_ESMA_FAVORITES = "favorite_esma_ids"
@@ -391,6 +392,20 @@ class AppPreferences(private val settings: Settings = createSettings()) {
     /** Hadis favorites intentionally use their own namespace; they must never mix with surah:ayah keys. */
     private val _hadithFavorites = MutableStateFlow(loadHadithFavorites())
     val hadithFavorites: StateFlow<Set<String>> = _hadithFavorites.asStateFlow()
+
+    /** Ayahs the reader marked as hard to memorise, as "surah:ayah" keys. */
+    private val _difficultAyahs = MutableStateFlow(
+        settings.getString(KEY_DIFFICULT_AYAHS, "").split(",").filter { it.isNotBlank() }.toSet(),
+    )
+    val difficultAyahs: StateFlow<Set<String>> = _difficultAyahs.asStateFlow()
+
+    fun toggleDifficultAyah(surahNumber: Int, numberInSurah: Int) {
+        val key = "$surahNumber:$numberInSurah"
+        val updated = _difficultAyahs.value.toMutableSet()
+        if (!updated.add(key)) updated.remove(key)
+        _difficultAyahs.value = updated
+        settings.putString(KEY_DIFFICULT_AYAHS, updated.joinToString(","))
+    }
 
     private fun loadFavorites(): Set<String> =
         settings.getString(KEY_FAVORITES, "")

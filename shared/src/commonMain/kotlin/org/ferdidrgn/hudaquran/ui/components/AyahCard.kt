@@ -47,7 +47,10 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.ferdidrgn.hudaquran.data.local.AppLanguage
 import org.ferdidrgn.hudaquran.di.AppContainer
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.outlined.Flag
 import org.ferdidrgn.hudaquran.domain.model.Ayah
 import org.ferdidrgn.hudaquran.domain.model.localizedSurahName
 import org.ferdidrgn.hudaquran.ui.localization.LocalStrings
@@ -75,7 +78,11 @@ fun AyahCard(
     translationColor: Color? = null,
     arabicFontSize: TextUnit = 26.sp,
     translationFontSize: TextUnit = TextUnit.Unspecified,
+    hideArabic: Boolean = false,
+    isDifficult: Boolean = false,
+    onDifficultToggle: (() -> Unit)? = null,
 ) {
+    var revealed by remember(ayah.numberInSurah, hideArabic) { mutableStateOf(!hideArabic) }
     val appLanguage by AppContainer.preferences.appLanguage.collectAsState()
     val strings = LocalStrings.current
     val colors = MaterialTheme.colorScheme
@@ -107,6 +114,20 @@ fun AyahCard(
             } else {
                 Spacer(Modifier.weight(1f))
             }
+            if (onDifficultToggle != null) {
+                val turkish = appLanguage == AppLanguage.TURKISH
+                AyahIconButton(
+                    icon = if (isDifficult) Icons.Filled.Flag else Icons.Outlined.Flag,
+                    contentDescription = when {
+                        isDifficult && turkish -> "Zor işaretini kaldır"
+                        isDifficult -> "Remove difficult mark"
+                        turkish -> "Zor olarak işaretle"
+                        else -> "Mark as difficult"
+                    },
+                    tint = if (isDifficult) colors.primary else colors.onSurface.copy(alpha = 0.6f),
+                    onClick = onDifficultToggle,
+                )
+            }
             AyahIconButton(
                 icon = Icons.Outlined.Share,
                 contentDescription = strings.cdShare,
@@ -122,7 +143,15 @@ fun AyahCard(
             PlayToggleButton(isPlaying = isPlaying, isLoading = isLoading, onClick = onPlayToggle)
         }
         Spacer(Modifier.height(10.dp))
-        Text(
+        if (!revealed) {
+            Text(
+                if (appLanguage == AppLanguage.TURKISH) "••••••  Ezberden oku, sonra dokun" else "••••••  Recite, then tap to check",
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.primary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clickable { revealed = true }.padding(vertical = 18.dp),
+            )
+        } else Text(
             ayah.arabicText,
             fontFamily = LocalArabicFontFamily.current,
             fontSize = arabicFontSize,
