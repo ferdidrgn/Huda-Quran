@@ -768,6 +768,7 @@ private fun AppDestinationContent(
         is Screen.Memorization -> MemorizationScreen(
             modifier = contentModifier,
             onBack = { navigator.back() },
+            onOpenSurah = { number, ayah -> navigator.navigate(Screen.SurahDetail(number, ayah)) },
         )
 
         is Screen.StudentMode -> StudentModeScreen(

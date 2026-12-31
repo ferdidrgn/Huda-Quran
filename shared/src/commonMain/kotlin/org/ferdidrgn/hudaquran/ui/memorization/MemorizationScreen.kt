@@ -1,5 +1,8 @@
 package org.ferdidrgn.hudaquran.ui.memorization
 
+import org.ferdidrgn.hudaquran.domain.model.localizedSurahName
+import org.ferdidrgn.hudaquran.data.local.AppLanguage
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -63,8 +66,15 @@ private val cards = listOf(
 )
 
 @Composable
-fun MemorizationScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
+fun MemorizationScreen(
+    modifier: Modifier = Modifier,
+    onBack: () -> Unit,
+    onOpenSurah: (surahNumber: Int, ayahNumber: Int) -> Unit,
+) {
     val preferences = AppContainer.preferences
+    val appLanguage by preferences.appLanguage.collectAsState()
+    val difficultAyahs by preferences.difficultAyahs.collectAsState()
+    fun t(tr: String, en: String) = if (appLanguage == AppLanguage.TURKISH) tr else en
     val repeats by preferences.memorizationRepeatCount.collectAsState()
     val completed by preferences.memorizationCompleted.collectAsState()
     val textSize by preferences.textSize.collectAsState()
@@ -85,11 +95,11 @@ fun MemorizationScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
     fun rate(recall: MemorizationRecall) {
         val now = Clock.System.now().toEpochMilliseconds()
         if (!reviewStore.recordRecall(card.id, recall, now)) {
-            recallMessage = "Bu kartı tekrar zamanı geldiğinde derecelendirebilirsin."
+            recallMessage = t("Bu kartı tekrar zamanı geldiğinde derecelendirebilirsin.", "You can rate this card when it is due again.")
             return
         }
-        recallMessage = if (recall == MemorizationRecall.HARD) "Bu ayet bir gün sonra tekrar çıkacak."
-            else "Bu ayetin yeni tekrar aralığı kaydedildi."
+        recallMessage = if (recall == MemorizationRecall.HARD) t("Bu ayet bir gün sonra tekrar çıkacak.", "This ayah will come back in one day.")
+            else t("Bu ayetin yeni tekrar aralığı kaydedildi.", "New review interval saved.")
         arabicHidden = false
         meaningHidden = false
         selectedCardId = reviewStore.dueCardIds(cardIds, now).firstOrNull() ?: todayCard.id
@@ -100,12 +110,12 @@ fun MemorizationScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
     androidx.compose.foundation.layout.Box(modifier = modifier.fillMaxSize().screenBackground()) {
         IslamicMotifBackground(Modifier.fillMaxSize(), MaterialTheme.colorScheme.primary, 0.035f)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            PageHeader(title = "Günlük ezber", onBack = onBack, motif = PageMotif.SHAMSA)
+            PageHeader(title = t("Günlük ezber", "Daily memorization"), onBack = onBack, motif = PageMotif.SHAMSA)
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Aralıklı tekrar", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(t("Aralıklı tekrar", "Spaced repetition"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    if (card.id == todayCard.id) "Bugünün ayetini çalış. Hatırlamakta zorlandığın ayetler zamanı gelince önce gösterilir."
-                    else "Tekrar zamanı gelen ayetlerden biri. Zor/kolay seçimin sonraki tekrar zamanını belirler.",
+                    if (card.id == todayCard.id) t("Bugünün ayetini çalış. Hatırlamakta zorlandığın ayetler zamanı gelince önce gösterilir.", "Practise today’s ayah. Ayahs you found hard are shown first when due.")
+                    else t("Tekrar zamanı gelen ayetlerden biri. Zor/kolay seçimin sonraki tekrar zamanını belirler.", "An ayah due for review. Your hard or easy choice sets the next review."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 recallMessage?.let { Text(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
@@ -121,15 +131,15 @@ fun MemorizationScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                             modifier = Modifier.fillMaxWidth().heightIn(min = if (largeTouchTargets) 60.dp else 48.dp)
                                 .semantics {
                                     role = Role.Button
-                                    contentDescription = if (arabicHidden) "Arapça ayeti göster" else "Arapça ayeti gizle ve ezberden oku"
-                                    stateDescription = if (arabicHidden) "Arapça ayet gizli" else "Arapça ayet görünür"
+                                    contentDescription = if (arabicHidden) t("Arapça ayeti göster", "Show the Arabic") else t("Arapça ayeti gizle ve ezberden oku", "Hide the Arabic and recite from memory")
+                                    stateDescription = if (arabicHidden) t("Arapça ayet gizli", "Arabic hidden") else t("Arapça ayet görünür", "Arabic visible")
                                 },
                         ) {
-                            Text(if (arabicHidden) "Arapça ayeti göster" else "Arapça ayeti gizle")
+                            Text(if (arabicHidden) t("Arapça ayeti göster", "Show the Arabic") else t("Arapça ayeti gizle", "Hide the Arabic"))
                         }
                         if (arabicHidden) {
                             Text(
-                                "Arapça ayeti ezberinden oku; hazır olduğunda kontrol etmek için göster.",
+                                t("Arapça ayeti ezberinden oku; hazır olduğunda kontrol etmek için göster.", "Recite from memory, then show it to check."),
                                 modifier = Modifier.fillMaxWidth(),
                                 textAlign = TextAlign.Center,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -150,27 +160,27 @@ fun MemorizationScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                                 onClick = { rate(MemorizationRecall.HARD) },
                                 enabled = canRate && (arabicHidden || meaningHidden),
                                 modifier = Modifier.weight(1f).heightIn(min = if (largeTouchTargets) 60.dp else 48.dp),
-                            ) { Text("Zorlandım · yarın tekrar") }
+                            ) { Text(t("Zorlandım · yarın tekrar", "Hard · tomorrow")) }
                             OutlinedButton(
                                 onClick = { rate(MemorizationRecall.EASY) },
                                 enabled = canRate && (arabicHidden || meaningHidden),
                                 modifier = Modifier.weight(1f).heightIn(min = if (largeTouchTargets) 60.dp else 48.dp),
-                            ) { Text("Kolaydı · sonra tekrar") }
+                            ) { Text(t("Kolaydı · sonra tekrar", "Easy · later")) }
                         }
                         OutlinedButton(
                             onClick = { meaningHidden = !meaningHidden },
                             modifier = Modifier.fillMaxWidth().heightIn(min = if (largeTouchTargets) 60.dp else 48.dp)
                                 .semantics {
                                     role = Role.Button
-                                    contentDescription = if (meaningHidden) "Meali göster" else "Meali gizle ve hatırla"
-                                    stateDescription = if (meaningHidden) "Meal gizli" else "Meal görünür"
+                                    contentDescription = if (meaningHidden) t("Meali göster", "Show the meaning") else t("Meali gizle ve hatırla", "Hide the meaning and recall it")
+                                    stateDescription = if (meaningHidden) t("Meal gizli", "Meaning hidden") else t("Meal görünür", "Meaning visible")
                                 },
                         ) {
-                            Text(if (meaningHidden) "Meali göster" else "Meali gizle")
+                            Text(if (meaningHidden) t("Meali göster", "Show the meaning") else t("Meali gizle", "Hide the meaning"))
                         }
                         if (meaningHidden) {
                             Text(
-                                "Meali hatırlamaya çalış; sonra gösterip karşılaştır.",
+                                t("Meali hatırlamaya çalış; sonra gösterip karşılaştır.", "Try to recall the meaning, then compare."),
                                 modifier = Modifier.fillMaxWidth(),
                                 textAlign = TextAlign.Center,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -187,7 +197,38 @@ fun MemorizationScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                     Spacer(Modifier.height(18.dp))
                     LinearProgressIndicator(progress = { repeats.coerceIn(0, 5) / 5f }, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
-                    Text("Tekrar: $repeats / 5", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.primary)
+                    Text(t("Tekrar: $repeats / 5", "Repeats: $repeats / 5"), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.primary)
+                }
+                if (difficultAyahs.isNotEmpty()) {
+                    GlassSurface(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            t("Zor ayetlerim", "My difficult ayahs") + " (${difficultAyahs.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        difficultAyahs
+                            .mapNotNull { key ->
+                                val parts = key.split(":")
+                                val surah = parts.getOrNull(0)?.toIntOrNull()
+                                val ayah = parts.getOrNull(1)?.toIntOrNull()
+                                if (surah != null && ayah != null) surah to ayah else null
+                            }
+                            .sortedWith(compareBy({ it.first }, { it.second }))
+                            .forEach { (surah, ayah) ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedButton(
+                                        onClick = { onOpenSurah(surah, ayah) },
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    ) {
+                                        Text(localizedSurahName(surah, t("Sure $surah", "Surah $surah"), appLanguage) + " · $ayah")
+                                    }
+                                    TextButton(onClick = { preferences.toggleDifficultAyah(surah, ayah) }) {
+                                        Text(t("Öğrendim", "Learned"))
+                                    }
+                                }
+                            }
+                    }
                 }
                 GlassSurface(modifier = Modifier.fillMaxWidth()) {
                     MemorizationVoiceRecorder()
@@ -197,7 +238,7 @@ fun MemorizationScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
-                            Text("Bugünkü kart tamamlandı. Yarın yeni bir tekrar kartı hazır olacak.", fontWeight = FontWeight.SemiBold)
+                            Text(t("Bugünkü kart tamamlandı. Yarın yeni bir tekrar kartı hazır olacak.", "Today’s card is done. A new one is ready tomorrow."), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 } else {
@@ -208,13 +249,13 @@ fun MemorizationScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                             .heightIn(min = if (largeTouchTargets) 60.dp else 48.dp)
                             .semantics {
                                 role = Role.Button
-                                contentDescription = "Ezber kartını tekrar ettim"
-                                stateDescription = "${repeats.coerceIn(0, 5)} / 5 tekrar"
+                                contentDescription = t("Ezber kartını tekrar ettim", "I repeated the card")
+                                stateDescription = t("${repeats.coerceIn(0, 5)} / 5 tekrar", "${repeats.coerceIn(0, 5)} / 5 repeats")
                             },
                     ) {
-                        Icon(Icons.Outlined.Replay, contentDescription = "Tekrar")
+                        Icon(Icons.Outlined.Replay, contentDescription = t("Tekrar", "Repeat"))
                         Spacer(Modifier.width(8.dp))
-                        Text("Bir tekrar yaptım")
+                        Text(t("Bir tekrar yaptım", "I repeated it once"))
                     }
                     OutlinedButton(
                         onClick = { preferences.completeMemorizationForToday() },
@@ -223,10 +264,10 @@ fun MemorizationScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                             .heightIn(min = if (largeTouchTargets) 60.dp else 48.dp)
                             .semantics {
                                 role = Role.Button
-                                contentDescription = "Bugünkü ezber kartını tamamla"
+                                contentDescription = t("Bugünkü ezber kartını tamamla", "Complete today’s card")
                             },
                         enabled = repeats > 0,
-                    ) { Text("Bugünü tamamla") }
+                    ) { Text(t("Bugünü tamamla", "Complete today")) }
                 }
             }
         }
